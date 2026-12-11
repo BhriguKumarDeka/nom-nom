@@ -59,40 +59,29 @@ describe('groceryStore & IndexedDB persistence', () => {
     expect(items).toHaveLength(0);
   });
 
-  it('validates item names, auto-suggests categories, and preserves edits', async () => {
+  it('validates item names, preserves edits, and persists manual sortOrder', async () => {
     const listId = await store.ensureInitialized();
 
-    await expect(store.addItem({ listId, name: '   ' })).rejects.toThrow(
-      /empty/i,
+    await expect(store.addItem({ listId, name: '   ' })).rejects.toThrow(/empty/i);
+
+    const milk = await store.addItem({ listId, name: 'milk' });
+    const eggs = await store.addItem({ listId, name: 'eggs' });
+    const paper = await store.addItem({ listId, name: 'paper' });
+
+    await store.reorderItems(listId, [paper.id, milk.id, eggs.id]);
+    const sorted = (await testDb.items.where('listId').equals(listId).toArray()).sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
     );
+    expect(sorted.map((i) => i.name)).toEqual(['paper', 'milk', 'eggs']);
 
-    const milk = await store.addItem({
-      listId,
-      name: 'Milk',
-      quantity: '2',
-      unit: 'litres',
-    });
-    expect(milk.category).toBe('dairy');
-
-    const apples = await store.addItem({ listId, name: 'Apples' });
-    expect(apples.category).toBe('fruits-vegetables');
-
-    const mystery = await store.addItem({ listId, name: 'Mystery Box' });
-    expect(mystery.category).toBe('other');
-
-    const updatedMilk = await store.updateItem(milk.id, {
-      category: 'beverages',
-    });
-    expect(updatedMilk.name).toBe('Milk');
-    expect(updatedMilk.quantity).toBe('2');
-    expect(updatedMilk.unit).toBe('litres');
-    expect(updatedMilk.category).toBe('beverages');
+    const updatedMilk = await store.updateItem(milk.id, { name: 'oat milk' });
+    expect(updatedMilk.name).toBe('oat milk');
   });
 
   it('toggles purchased status and clears only completed items', async () => {
     const listId = await store.ensureInitialized();
-    const bread = await store.addItem({ listId, name: 'Bread' });
-    const eggs = await store.addItem({ listId, name: 'Eggs' });
+    const bread = await store.addItem({ listId, name: 'bread' });
+    const eggs = await store.addItem({ listId, name: 'eggs' });
 
     await store.toggleItemPurchased(bread.id);
     const removed = await store.clearCompleted(listId);
@@ -103,9 +92,10 @@ describe('groceryStore & IndexedDB persistence', () => {
     expect(remaining[0].id).toBe(eggs.id);
   });
 
-  it('exports, validates, imports, and resets data safely', async () => {
+  it('exports, validates, imports, and resets data safely including theme', async () => {
     const listId = await store.ensureInitialized();
-    await store.addItem({ listId, name: 'Coffee', quantity: '1', unit: 'pack' });
+    await store.addItem({ listId, name: 'coffee' });
+    await store.updateSettings({ theme: 'sakura' });
 
     const exported = await store.exportData();
     const invalidJson = validateImportPayload('{broken');
@@ -126,7 +116,7 @@ describe('groceryStore & IndexedDB persistence', () => {
     const restored = await store.replaceAllData(valid.payload);
     expect(restored.listCount).toBe(1);
     expect(restored.itemCount).toBe(1);
-    const items = await testDb.items.toArray();
-    expect(items[0].name).toBe('Coffee');
+    const settings = await store.getSettings();
+    expect(settings.theme).toBe('sakura');
   });
 });

@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X } from 'lucide-react';
+import { Cancel01Icon } from '@hugeicons/core-free-icons';
+import { AppIcon } from '../design-system/AppIcon';
+import { WobblyButton, WobblySurface } from '../design-system/HandDrawn';
 
 interface BottomSheetProps {
   open: boolean;
@@ -65,7 +67,7 @@ export function BottomSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#493C35]/35 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/25 backdrop-blur-[2px]"
           />
 
           <motion.div
@@ -75,34 +77,51 @@ export function BottomSheet({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-            className="relative z-10 w-full max-w-lg rounded-t-3xl border border-[#EFE6DA] bg-[#FFFCF7] p-5 pb-7 shadow-xl outline-none sm:rounded-3xl sm:p-6"
+            className="relative z-10 w-full max-w-lg outline-none"
           >
-            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#EFE6DA] sm:hidden" />
+            <WobblySurface
+              variant="neutral"
+              shape="box"
+              strokeWidth={2.4}
+              className="p-5 pb-7 shadow-xl sm:p-6"
+            >
+              <div
+                className="mx-auto mb-3 h-1.5 w-10 rounded-full sm:hidden"
+                style={{ backgroundColor: 'var(--nn-border)' }}
+              />
 
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h2
-                  id={titleId}
-                  className="font-display text-xl font-semibold text-[#493C35]"
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2
+                    id={titleId}
+                    className="font-display text-xl font-semibold"
+                    style={{ color: 'var(--nn-ink)' }}
+                  >
+                    {title}
+                  </h2>
+                  {subtitle && (
+                    <p
+                      className="mt-0.5 text-sm"
+                      style={{ color: 'var(--nn-muted)' }}
+                    >
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+                <WobblyButton
+                  tone="neutral"
+                  shape="pill"
+                  data-close-button
+                  onClick={onClose}
+                  aria-label="Close dialog"
+                  className="h-10 w-10 shrink-0"
                 >
-                  {title}
-                </h2>
-                {subtitle && (
-                  <p className="mt-0.5 text-sm text-[#6B5E54]">{subtitle}</p>
-                )}
+                  <AppIcon icon={Cancel01Icon} size={18} />
+                </WobblyButton>
               </div>
-              <button
-                type="button"
-                data-close-button
-                onClick={onClose}
-                aria-label="Close dialog"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#EFE6DA] bg-[#FFF9EF] text-[#493C35] transition-colors hover:bg-[#EFE6DA]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            {children}
+              {children}
+            </WobblySurface>
           </motion.div>
         </div>
       )}

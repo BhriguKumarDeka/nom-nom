@@ -1,3 +1,4 @@
+import { WobblyButton } from '../design-system/HandDrawn';
 import { BottomSheet } from './BottomSheet';
 
 interface ConfirmSheetProps {
@@ -25,28 +26,29 @@ export function ConfirmSheet({
 }: ConfirmSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
-      <p className="text-sm leading-relaxed text-[#6B5E54]">{description}</p>
+      <p
+        className="text-sm leading-relaxed"
+        style={{ color: 'var(--nn-muted)' }}
+      >
+        {description}
+      </p>
       <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
-        <button
-          type="button"
+        <WobblyButton
+          tone="neutral"
           onClick={onClose}
           disabled={isBusy}
-          className="min-h-[44px] rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-5 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#EFE6DA] disabled:opacity-60"
+          className="min-h-[44px] px-5 py-2.5 text-sm"
         >
           {cancelLabel}
-        </button>
-        <button
-          type="button"
+        </WobblyButton>
+        <WobblyButton
+          tone={tone === 'danger' ? 'secondary' : 'primary'}
           onClick={onConfirm}
           disabled={isBusy}
-          className={
-            tone === 'danger'
-              ? 'min-h-[44px] rounded-2xl border border-[#E57358] bg-[#F28B72] px-5 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#EC7B60] disabled:opacity-60'
-              : 'min-h-[44px] rounded-2xl border border-[#E5C97B] bg-[#FFE49A] px-5 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#FAD97D] disabled:opacity-60'
-          }
+          className="min-h-[44px] px-5 py-2.5 text-sm"
         >
           {isBusy ? 'Working…' : confirmLabel}
-        </button>
+        </WobblyButton>
       </div>
     </BottomSheet>
   );

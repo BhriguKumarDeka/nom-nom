@@ -1,58 +1,36 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Mic,
-  MicOff,
-  Pencil,
-  Plus,
-  Sparkles,
-  Square,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { CATEGORIES, CATEGORY_MAP, COMMON_UNITS } from '../data/categories';
-import type {
-  AppSettings,
-  CategoryId,
-  ShoppingItem,
-  ShoppingList,
-} from '../types/grocery';
+  Add01Icon,
+  ArrowDown01Icon,
+  Mic01Icon,
+  MicOff01Icon,
+  WifiOff01Icon,
+} from '@hugeicons/core-free-icons';
+import { AppIcon } from '../design-system/AppIcon';
+import { WobblyButton, WobblySurface } from '../design-system/HandDrawn';
 import { useVoiceInput } from '../hooks/useVoiceInput';
-import {
-  AllDoneIllustration,
-  EmptyBasketIllustration,
-} from '../components/NomNomIllustrations';
+import type { AppSettings, ShoppingItem, ShoppingList } from '../types/grocery';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { InteractiveGroceryItem } from '../components/InteractiveGroceryItem';
 import { ItemEditSheet } from '../components/ItemEditSheet';
 import { ListSwitcherSheet } from '../components/ListSwitcherSheet';
+import { QuickAddSheet } from '../components/QuickAddSheet';
+import { VoiceOverlay } from '../components/VoiceOverlay';
 
 interface ShoppingListScreenProps {
   activeList: ShoppingList | undefined;
   lists: ShoppingList[];
   allItems: ShoppingItem[];
   settings: AppSettings;
+  isOnline: boolean;
+  onOpenSidebar: () => void;
   onSelectList: (listId: string) => Promise<void>;
   onOpenCreateList: () => void;
-  onAddItem: (input: {
-    listId: string;
-    name: string;
-    quantity?: string;
-    unit?: string;
-  }) => Promise<void>;
-  onUpdateItem: (
-    itemId: string,
-    patch: {
-      name?: string;
-      quantity?: string;
-      unit?: string;
-      category?: CategoryId;
-      isPurchased?: boolean;
-    },
-  ) => Promise<void>;
+  onAddItem: (input: { listId: string; name: string }) => Promise<void>;
+  onUpdateItem: (itemId: string, name: string) => Promise<void>;
   onTogglePurchased: (itemId: string) => Promise<void>;
+  onReorderItems: (listId: string, orderedIds: string[]) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
   onClearCompleted: (listId: string) => Promise<void>;
   onAnnounce: (message: string) => void;
@@ -63,29 +41,32 @@ export function ShoppingListScreen({
   lists,
   allItems,
   settings,
+  isOnline,
+  onOpenSidebar,
   onSelectList,
   onOpenCreateList,
   onAddItem,
   onUpdateItem,
   onTogglePurchased,
+  onReorderItems,
   onDeleteItem,
   onClearCompleted,
   onAnnounce,
 }: ShoppingListScreenProps) {
-  const [itemName, setItemName] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [unit, setUnit] = useState('');
-  const [showQtyRow, setShowQtyRow] = useState(false);
-  const [inputError, setInputError] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
-
-  const [showPurchased, setShowPurchased] = useState(true);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  // Hold-to-reorder state
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draftOrder, setDraftOrder] = useState<ShoppingItem[] | null>(null);
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const draftOrderRef = useRef<ShoppingItem[] | null>(null);
+  const draggingIdRef = useRef<string | null>(null);
+
   const lastAddRef = useRef<{ text: string; time: number }>({
     text: '',
     time: 0,
@@ -93,61 +74,140 @@ export function ShoppingListScreen({
 
   const voice = useVoiceInput();
 
-  const listItems = useMemo(() => {
+  const sortedItems = useMemo(() => {
     if (!activeList) return [];
-    return allItems.filter((item) => item.listId === activeList.id);
+    return allItems
+      .filter((item) => item.listId === activeList.id)
+      .sort(
+        (a, b) =>
+          (a.sortOrder ?? a.createdAt) - (b.sortOrder ?? b.createdAt) ||
+          a.createdAt - b.createdAt,
+      );
   }, [activeList, allItems]);
 
-  const unpurchasedItems = useMemo(
-    () =>
-      listItems
-        .filter((item) => !item.isPurchased)
-        .sort((a, b) => b.createdAt - a.createdAt),
-    [listItems],
-  );
+  const displayedItems = draftOrder ?? sortedItems;
 
-  const purchasedItems = useMemo(
-    () =>
-      listItems
-        .filter((item) => item.isPurchased)
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-    [listItems],
-  );
-
-  const groupedUnpurchased = useMemo(() => {
-    const groups: Array<{
-      category: (typeof CATEGORIES)[number];
-      items: ShoppingItem[];
-    }> = [];
-
-    for (const category of CATEGORIES) {
-      const matched = unpurchasedItems.filter(
-        (item) => item.category === category.id,
-      );
-      if (matched.length > 0) {
-        groups.push({ category, items: matched });
+  // Map each completed item to its sequential completed index (0, 1, 2...)
+  // so completed items alternate strictly between the theme's two strike colors!
+  const strikeIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let count = 0;
+    for (const item of displayedItems) {
+      if (item.isPurchased) {
+        map.set(item.id, count);
+        count += 1;
       }
     }
-    return groups;
-  }, [unpurchasedItems]);
+    return map;
+  }, [displayedItems]);
 
-  const totalCount = listItems.length;
-  const purchasedCount = purchasedItems.length;
-  const progressPercent =
-    totalCount > 0 ? Math.round((purchasedCount / totalCount) * 100) : 0;
+  const totalCount = sortedItems.length;
+  const purchasedCount = sortedItems.filter((i) => i.isPurchased).length;
+  const remainingCount = totalCount - purchasedCount;
+  const allCompleted = totalCount > 0 && remainingCount === 0;
 
-  const commitAddItem = async (
-    rawName: string,
-    rawQty?: string,
-    rawUnit?: string,
-  ): Promise<boolean> => {
-    if (!activeList || isAdding) return false;
-    const trimmed = rawName.trim();
-    if (!trimmed) {
-      setInputError('Type an item name before adding.');
-      inputRef.current?.focus();
-      return false;
+  useEffect(() => {
+    // Clear draft order if underlying list changes while not dragging
+    if (!draggingId) {
+      setDraftOrder(null);
+      draftOrderRef.current = null;
     }
+  }, [sortedItems, draggingId]);
+
+  const registerRowRef = useCallback(
+    (itemId: string, el: HTMLLIElement | null) => {
+      if (el) {
+        rowRefs.current.set(itemId, el);
+      } else {
+        rowRefs.current.delete(itemId);
+      }
+    },
+    [],
+  );
+
+  const handleStartReorder = useCallback(
+    (itemId: string) => {
+      draggingIdRef.current = itemId;
+      setDraggingId(itemId);
+      const snapshot = [...sortedItems];
+      draftOrderRef.current = snapshot;
+      setDraftOrder(snapshot);
+    },
+    [sortedItems],
+  );
+
+  const handleMoveReorder = useCallback((clientY: number) => {
+    const activeId = draggingIdRef.current;
+    const current = draftOrderRef.current;
+    if (!activeId || !current) return;
+
+    const currentIndex = current.findIndex((i) => i.id === activeId);
+    if (currentIndex === -1) return;
+
+    let targetIndex = currentIndex;
+    for (let idx = 0; idx < current.length; idx += 1) {
+      const candidate = current[idx];
+      if (candidate.id === activeId) continue;
+      const el = rowRefs.current.get(candidate.id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      if (idx < currentIndex && clientY < midY) {
+        targetIndex = idx;
+        break;
+      }
+      if (idx > currentIndex && clientY > midY) {
+        targetIndex = idx;
+      }
+    }
+
+    if (targetIndex !== currentIndex) {
+      const next = [...current];
+      const [moved] = next.splice(currentIndex, 1);
+      next.splice(targetIndex, 0, moved);
+      draftOrderRef.current = next;
+      setDraftOrder(next);
+    }
+  }, []);
+
+  const handleEndReorder = useCallback(async () => {
+    const finalOrder = draftOrderRef.current;
+    draggingIdRef.current = null;
+    setDraggingId(null);
+
+    if (activeList && finalOrder) {
+      await onReorderItems(
+        activeList.id,
+        finalOrder.map((i) => i.id),
+      );
+      onAnnounce('Updated item order');
+    }
+    draftOrderRef.current = null;
+    setDraftOrder(null);
+  }, [activeList, onReorderItems, onAnnounce]);
+
+  const handleMoveKeyboard = useCallback(
+    async (itemId: string, direction: -1 | 1) => {
+      if (!activeList) return;
+      const idx = sortedItems.findIndex((i) => i.id === itemId);
+      const nextIdx = idx + direction;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= sortedItems.length) return;
+
+      const reordered = [...sortedItems];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(nextIdx, 0, moved);
+      await onReorderItems(
+        activeList.id,
+        reordered.map((i) => i.id),
+      );
+      onAnnounce(`Moved ${moved.name}`);
+    },
+    [activeList, sortedItems, onReorderItems, onAnnounce],
+  );
+
+  const commitAddItem = async (rawName: string): Promise<boolean> => {
+    const trimmed = rawName.trim();
+    if (!trimmed) return false;
 
     const now = Date.now();
     if (
@@ -158,45 +218,31 @@ export function ShoppingListScreen({
     }
 
     lastAddRef.current = { text: trimmed, time: now };
-    setIsAdding(true);
-    setInputError(null);
-
-    try {
-      await onAddItem({
-        listId: activeList.id,
-        name: trimmed,
-        quantity: rawQty?.trim() || undefined,
-        unit: rawUnit?.trim() || undefined,
-      });
-      onAnnounce(`Added ${trimmed} to ${activeList.name}`);
-      return true;
-    } catch (err) {
-      setInputError(
-        err instanceof Error ? err.message : 'Could not add item. Please try again.',
-      );
-      return false;
-    } finally {
-      setIsAdding(false);
-    }
+    await onAddItem({ listId: activeList?.id ?? '', name: trimmed });
+    onAnnounce(`Added ${trimmed}`);
+    return true;
   };
 
-  const handleQuickAddSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const ok = await commitAddItem(itemName, quantity, unit);
-    if (ok) {
-      setItemName('');
-      setQuantity('');
-      setUnit('');
-      inputRef.current?.focus();
-    }
+  const handleOpenVoice = () => {
+    setVoiceOpen(true);
+    voice.start();
   };
 
-  const handleVoiceConfirm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const ok = await commitAddItem(voice.transcript);
+  const handleDiscardVoice = () => {
+    if (voice.status === 'listening') {
+      voice.stop();
+    }
+    voice.clearReview();
+    setVoiceOpen(false);
+  };
+
+  const handleConfirmVoice = async (text: string): Promise<boolean> => {
+    const ok = await commitAddItem(text);
     if (ok) {
       voice.clearReview();
+      setVoiceOpen(false);
     }
+    return ok;
   };
 
   const handleClearCompleted = async () => {
@@ -212,559 +258,254 @@ export function ShoppingListScreen({
 
   const isCompact = settings.density === 'compact';
 
-  if (!activeList) {
-    return (
-      <div className="rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7] p-8 text-center">
-        <p className="font-display text-lg font-semibold text-[#493C35]">
-          Loading your shopping list…
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4">
-      {/* Current list header & progress */}
-      <section
-        aria-label="Current shopping list summary"
-        className="rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7] p-4 shadow-xs sm:p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className="min-h-screen px-5 pt-5 pb-36 sm:px-8"
+      style={{ backgroundColor: 'var(--nn-bg)', color: 'var(--nn-ink)' }}
+    >
+      <div className="mx-auto max-w-md">
+        {/* Top-left clickable nom-nom mascot logo */}
+        <header className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setSwitcherOpen(true)}
-            aria-label={`Current list: ${activeList.name}. Tap to switch lists`}
-            className="group inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-3.5 py-2 text-left transition-colors hover:border-[#493C35]/40 hover:bg-[#FFE49A]/40"
+            onClick={onOpenSidebar}
+            aria-label="Open lists and settings menu"
+            className="group -ml-1.5 flex items-center gap-2 rounded-2xl p-1.5 transition-transform active:scale-95"
           >
-            <span className="truncate font-display text-xl font-semibold text-[#493C35]">
-              {activeList.name}
-            </span>
-            <ChevronDown
-              className="h-4 w-4 shrink-0 text-[#6B5E54] transition-transform group-hover:translate-y-0.5"
-              aria-hidden="true"
+            <img
+              src="/icons/nomnomlogo.svg"
+              alt="nom-nom"
+              className="h-14 w-14 transition-transform group-hover:rotate-[-4deg] group-hover:scale-105"
             />
           </button>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#6B5E54]">
-            {totalCount === 0 ? (
-              <span className="rounded-full bg-[#FFF9EF] px-3 py-1.5 border border-[#EFE6DA]">
-                Ready to shop
-              </span>
-            ) : (
-              <span className="rounded-full border border-[#B9D4AE] bg-[#E9F2E4] px-3 py-1.5 text-[#35522B]">
-                {purchasedCount} of {totalCount} bought
-              </span>
-            )}
-          </div>
-        </div>
-
-        {totalCount > 0 && (
-          <div className="mt-3.5">
-            <div
-              role="progressbar"
-              aria-label="Shopping progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPercent}
-              className="h-2.5 w-full overflow-hidden rounded-full bg-[#EFE6DA]"
-            >
-              <motion.div
-                className="h-full rounded-full bg-[#B9D4AE]"
-                initial={false}
-                animate={{ width: `${progressPercent}%` }}
-                transition={{ duration: 0.25, ease: 'easeOut' }}
-              />
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Quick-add & voice input */}
-      <section
-        aria-label="Add grocery item"
-        className="rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7] p-4 shadow-xs sm:p-5"
-      >
-        <form onSubmit={handleQuickAddSubmit} className="space-y-2.5">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <label htmlFor="quick-add-input" className="sr-only">
-                Add a grocery item
-              </label>
-              <input
-                ref={inputRef}
-                id="quick-add-input"
-                type="text"
-                value={itemName}
-                onChange={(e) => {
-                  setItemName(e.target.value);
-                  if (inputError) setInputError(null);
-                }}
-                placeholder="Add milk, bread, apples…"
-                autoComplete="off"
-                className="min-h-[48px] w-full rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-4 py-3 text-base text-[#493C35] placeholder:text-[#887B70] transition-colors focus:border-[#493C35]"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (voice.status === 'listening') {
-                  voice.stop();
-                } else {
-                  voice.start();
-                }
+          {!isOnline && (
+            <span
+              role="status"
+              style={{
+                backgroundColor: 'var(--nn-secondary-soft)',
+                borderColor: 'var(--nn-secondary-border)',
+                color: 'var(--nn-secondary-ink)',
               }}
-              aria-label={
-                voice.status === 'listening'
-                  ? 'Stop listening'
-                  : voice.isSupported
-                    ? 'Add item using voice'
-                    : 'Voice input unavailable info'
-              }
-              aria-pressed={voice.status === 'listening'}
-              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition-colors ${
-                voice.status === 'listening'
-                  ? 'border-[#E57358] bg-[#F28B72] text-[#493C35]'
-                  : voice.isSupported
-                    ? 'border-[#EFE6DA] bg-[#FFF9EF] text-[#493C35] hover:bg-[#F1ECFA]'
-                    : 'border-[#EFE6DA] bg-[#FFF9EF] text-[#887B70] hover:bg-[#EFE6DA]/60'
-              }`}
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
             >
-              {voice.status === 'listening' ? (
-                <Square className="h-4 w-4 fill-current" aria-hidden="true" />
-              ) : voice.isSupported ? (
-                <Mic className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <MicOff className="h-5 w-5" aria-hidden="true" />
-              )}
-            </button>
+              <AppIcon icon={WifiOff01Icon} size={14} />
+              <span>Offline</span>
+            </span>
+          )}
+        </header>
 
-            <button
-              type="submit"
-              disabled={isAdding}
-              aria-label="Add item"
-              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-2xl border border-[#E5C97B] bg-[#FFE49A] px-4 font-semibold text-[#493C35] transition-colors hover:bg-[#FAD97D] active:scale-[0.98] disabled:opacity-60"
-            >
-              <Plus className="h-5 w-5" aria-hidden="true" />
-              <span>Add</span>
-            </button>
-          </div>
-
-          {/* Optional quantity & unit expander */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setShowQtyRow((prev) => !prev)}
-              aria-expanded={showQtyRow}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#EFE6DA] bg-[#FFF9EF] px-3 py-1 text-xs font-medium text-[#6B5E54] transition-colors hover:bg-[#EFE6DA]/50 hover:text-[#493C35]"
-            >
-              <span>{showQtyRow ? 'Hide qty & unit' : '+ Qty & unit (optional)'}</span>
-            </button>
-
-            {inputError && (
-              <p role="alert" className="text-xs font-medium text-[#B84229]">
-                {inputError}
-              </p>
-            )}
-          </div>
-
-          <AnimatePresence initial={false}>
-            {showQtyRow && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-2 pt-1">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="quick-qty-input" className="sr-only">
-                        Quantity (optional)
-                      </label>
-                      <input
-                        id="quick-qty-input"
-                        type="text"
-                        inputMode="decimal"
-                        value={quantity}
-                        onChange={(e) => setQuantity(e.target.value)}
-                        placeholder="Qty (e.g. 2)"
-                        className="min-h-[42px] w-full rounded-xl border border-[#EFE6DA] bg-[#FFF9EF] px-3 py-2 text-sm text-[#493C35] placeholder:text-[#887B70]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="quick-unit-input" className="sr-only">
-                        Unit (optional)
-                      </label>
-                      <input
-                        id="quick-unit-input"
-                        type="text"
-                        value={unit}
-                        onChange={(e) => setUnit(e.target.value)}
-                        placeholder="Unit (e.g. litres)"
-                        className="min-h-[42px] w-full rounded-xl border border-[#EFE6DA] bg-[#FFF9EF] px-3 py-2 text-sm text-[#493C35] placeholder:text-[#887B70]"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COMMON_UNITS.slice(0, 6).map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() =>
-                          setUnit((prev) => (prev === preset ? '' : preset))
-                        }
-                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                          unit === preset
-                            ? 'border-[#493C35] bg-[#FFE49A] text-[#493C35]'
-                            : 'border-[#EFE6DA] bg-[#FFF9EF] text-[#6B5E54] hover:bg-[#EFE6DA]/60'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </form>
-
-        {/* Voice listening state */}
-        {voice.status === 'listening' && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#F28B72] bg-[#FDE4DE]/70 px-3.5 py-2.5"
+        {/* List header: "My Groceries v" on left, compact item counter on top-right of list start */}
+        <div className="mt-4 flex items-center justify-between gap-3 px-1">
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen(true)}
+            aria-label={
+              activeList
+                ? `Current list: ${activeList.name}. Tap to switch lists`
+                : 'Select shopping list'
+            }
+            className="inline-flex min-h-[42px] max-w-[70%] items-center gap-1.5 rounded-2xl px-1.5 py-1 text-left transition-opacity hover:opacity-75"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#B84229]" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#493C35]">
-                  Listening… speak an item name
-                </p>
-                {voice.transcript && (
-                  <p className="truncate text-xs text-[#6B5E54]">
-                    Heard: “{voice.transcript}”
-                  </p>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={voice.stop}
-              className="min-h-[36px] shrink-0 rounded-xl border border-[#493C35]/30 bg-[#FFFCF7] px-3 py-1 text-xs font-semibold text-[#493C35]"
+            <span
+              className="truncate text-[17px] font-semibold tracking-[-0.01em]"
+              style={{ color: 'var(--nn-ink)' }}
             >
-              Done
-            </button>
-          </div>
-        )}
+              {activeList ? activeList.name : 'Loading…'}
+            </span>
+            <AppIcon
+              icon={ArrowDown01Icon}
+              size={18}
+              className="shrink-0 opacity-75"
+            />
+          </button>
 
-        {/* Voice transcript confirmation & edit bar (FR-09) */}
-        {voice.status === 'review' && (
-          <form
-            onSubmit={handleVoiceConfirm}
-            className="mt-3 space-y-2.5 rounded-2xl border border-[#D8CCF2] bg-[#F1ECFA]/70 p-3.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#45356B]">
-                Voice transcript — review or edit before adding:
-              </p>
-              <button
-                type="button"
-                onClick={voice.clearReview}
-                aria-label="Discard voice transcript"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#493C35] hover:bg-[#D8CCF2]/60"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <label htmlFor="voice-transcript-input" className="sr-only">
-                Recognized grocery item
-              </label>
-              <input
-                id="voice-transcript-input"
-                type="text"
-                value={voice.transcript}
-                onChange={(e) => voice.setTranscript(e.target.value)}
-                className="min-h-[44px] flex-1 rounded-xl border border-[#D8CCF2] bg-[#FFFCF7] px-3.5 py-2 text-sm text-[#493C35]"
-              />
-              <div className="flex gap-2">
+          {totalCount > 0 && (
+            <div className="flex shrink-0 items-center gap-2">
+              {purchasedCount > 0 && (
                 <button
                   type="button"
-                  onClick={voice.clearReview}
-                  className="min-h-[44px] flex-1 rounded-xl border border-[#EFE6DA] bg-[#FFFCF7] px-3.5 py-2 text-xs font-semibold text-[#493C35] sm:flex-initial"
+                  onClick={() => setClearConfirmOpen(true)}
+                  style={{ color: 'var(--nn-secondary-ink)' }}
+                  className="rounded-full px-2 py-1 text-xs font-semibold opacity-80 transition-opacity hover:opacity-100"
                 >
-                  Discard
+                  clear
                 </button>
-                <button
-                  type="submit"
-                  className="min-h-[44px] flex-1 rounded-xl border border-[#E5C97B] bg-[#FFE49A] px-4 py-2 text-xs font-semibold text-[#493C35] sm:flex-initial"
-                >
-                  Confirm & Add
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
+              )}
 
-        {/* Voice error / unsupported notice */}
-        {(voice.status === 'error' ||
-          (voice.status === 'unsupported' && voice.errorMessage)) &&
-          voice.errorMessage && (
-            <div
-              role="status"
-              className="mt-3 flex items-start justify-between gap-2 rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-3.5 py-2.5 text-xs text-[#6B5E54]"
-            >
-              <p>{voice.errorMessage}</p>
-              <button
-                type="button"
-                onClick={voice.clearReview}
-                aria-label="Dismiss voice message"
-                className="shrink-0 rounded-full p-1 text-[#493C35] hover:bg-[#EFE6DA]"
+              <span
+                aria-label={`${remainingCount} remaining out of ${totalCount} items`}
+                title={`${remainingCount} left · ${totalCount} total`}
+                style={{
+                  backgroundColor: 'var(--nn-primary-soft)',
+                  borderColor: 'var(--nn-primary-border)',
+                  color: 'var(--nn-primary-ink)',
+                }}
+                className="nn-wobbly-input inline-flex min-w-[30px] items-center justify-center border px-2.5 py-0.5 text-xs font-bold tabular-nums"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                {purchasedCount > 0
+                  ? `${remainingCount}/${totalCount}`
+                  : totalCount}
+              </span>
             </div>
           )}
-      </section>
+        </div>
 
-      {/* Empty state: zero items */}
-      {totalCount === 0 && (
-        <section className="flex flex-col items-center rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7] px-6 py-10 text-center">
-          <EmptyBasketIllustration className="h-28 w-28" />
-          <h2 className="mt-3 font-display text-xl font-semibold text-[#493C35]">
-            Your basket is empty
-          </h2>
-          <p className="mt-1 max-w-xs text-sm text-[#6B5E54]">
-            Type an item above or tap the mic to start building your list in seconds.
-          </p>
-        </section>
-      )}
-
-      {/* All items purchased celebration state */}
-      {totalCount > 0 && unpurchasedItems.length === 0 && (
-        <section className="flex flex-col items-center rounded-3xl border border-[#B9D4AE] bg-[#E9F2E4]/65 px-6 py-8 text-center">
-          <AllDoneIllustration className="h-24 w-24" />
-          <h2 className="mt-2 font-display text-xl font-semibold text-[#493C35]">
-            Everything is in the bag!
-          </h2>
-          <p className="mt-1 text-sm text-[#35522B]">
-            All {totalCount} {totalCount === 1 ? 'item' : 'items'} checked off.
-          </p>
-        </section>
-      )}
-
-      {/* Category-grouped unpurchased items */}
-      {groupedUnpurchased.length > 0 && (
-        <section aria-label="Items to buy" className="space-y-3">
-          {groupedUnpurchased.map(({ category, items }) => (
-            <div
-              key={category.id}
-              className="rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7] p-3.5 shadow-xs sm:p-4"
+        {/* Main shopping list content */}
+        <main className="mt-4">
+          {totalCount === 0 ? (
+            <WobblySurface
+              variant="soft-primary"
+              shape="box"
+              strokeWidth={5.5}
+              className="mt-3 px-6 py-12 text-center"
             >
-              <div className="mb-2 flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: category.dotColor }}
-                    aria-hidden="true"
-                  />
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#6B5E54]">
-                    {category.label}
-                  </h2>
-                </div>
-                <span className="rounded-full bg-[#FFF9EF] px-2 py-0.5 text-xs font-semibold text-[#6B5E54] border border-[#EFE6DA]">
-                  {items.length}
-                </span>
+              <div className="flex flex-col items-center">
+                <img
+                  src="/moods/nomnom-sad-web.png"
+                  alt="Sad hungry nom-nom mascot"
+                  className="h-32 w-32 object-contain"
+                />
+                <h1
+                  className="mt-4 font-display text-xl font-semibold"
+                  style={{ color: 'var(--nn-ink)' }}
+                >
+                  Your basket is empty
+                </h1>
+                <p
+                  className="mt-1.5 max-w-[250px] text-sm leading-relaxed"
+                  style={{ color: 'var(--nn-muted)' }}
+                >
+                  Tap the + or mic button to start building your list in seconds.
+                </p>
               </div>
-
-              <ul className="divide-y divide-[#EFE6DA]/80">
+            </WobblySurface>
+          ) : (
+            <>
+              <ul
+                aria-label="Grocery items"
+                className="space-y-0.5"
+              >
                 <AnimatePresence initial={false}>
-                  {items.map((item) => {
-                    const qtyUnit = [item.quantity, item.unit]
-                      .filter(Boolean)
-                      .join(' ');
-                    const catMeta = CATEGORY_MAP[item.category];
-
-                    return (
-                      <motion.li
-                        key={item.id}
-                        layout
-                        initial={{ opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.16 }}
-                        className={`flex items-center gap-2.5 ${
-                          isCompact ? 'py-1.5' : 'py-2.5'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={false}
-                          aria-label={`Mark ${item.name} as purchased`}
-                          onClick={() => onTogglePurchased(item.id)}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors hover:bg-[#FFF9EF]"
-                        >
-                          <span className="flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#887B70] bg-[#FFF9EF] transition-colors" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setEditingItem(item)}
-                          className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-[#FFF9EF]"
-                        >
-                          <span className="truncate text-base font-medium text-[#493C35]">
-                            {item.name}
-                          </span>
-                          {qtyUnit && (
-                            <span className="rounded-full border border-[#EFE6DA] bg-[#FFF9EF] px-2.5 py-0.5 text-xs font-semibold text-[#6B5E54]">
-                              {qtyUnit}
-                            </span>
-                          )}
-                          {settings.showCategoryBadges && (
-                            <span
-                              className={`hidden rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${catMeta.badgeBg}`}
-                            >
-                              {catMeta.shortLabel}
-                            </span>
-                          )}
-                        </button>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setEditingItem(item)}
-                            aria-label={`Edit ${item.name}`}
-                            className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5E54] transition-colors hover:bg-[#FFF9EF] hover:text-[#493C35]"
-                          >
-                            <Pencil className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteItem(item.id)}
-                            aria-label={`Delete ${item.name}`}
-                            className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5E54] transition-colors hover:bg-[#FDE4DE] hover:text-[#B84229]"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </motion.li>
-                    );
-                  })}
+                  {displayedItems.map((item, idx) => (
+                    <InteractiveGroceryItem
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      strikeColorIndex={strikeIndexMap.get(item.id) ?? 0}
+                      isCompact={isCompact}
+                      isDraggingThis={draggingId === item.id}
+                      onToggle={onTogglePurchased}
+                      onEdit={setEditingItem}
+                      onDelete={onDeleteItem}
+                      onStartReorder={(id) => handleStartReorder(id)}
+                      onMoveReorder={handleMoveReorder}
+                      onEndReorder={handleEndReorder}
+                      onMoveKeyboard={handleMoveKeyboard}
+                      registerRowRef={registerRowRef}
+                    />
+                  ))}
                 </AnimatePresence>
               </ul>
-            </div>
-          ))}
-        </section>
-      )}
 
-      {/* Collapsible purchased items section */}
-      {purchasedItems.length > 0 && (
-        <section
-          aria-label="Purchased items"
-          className="rounded-3xl border border-[#EFE6DA] bg-[#FFFCF7]/90 p-3.5 sm:p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPurchased((prev) => !prev)}
-              aria-expanded={showPurchased}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-2 py-1.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#FFF9EF]"
-            >
-              {showPurchased ? (
-                <ChevronDown className="h-4 w-4 text-[#6B5E54]" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-[#6B5E54]" aria-hidden="true" />
+              {allCompleted && (
+                <WobblySurface
+                  variant="soft-primary"
+                  shape="box"
+                  strokeWidth={3}
+                  className="mt-6 px-5 py-5 text-center"
+                >
+                  <div className="flex items-center justify-center gap-4">
+                    <img
+                      src="/moods/nomnom-happy-web.png"
+                      alt="Happy nom-nom mascot"
+                      className="h-16 w-16 shrink-0 object-contain"
+                    />
+                    <div className="text-left">
+                      <p
+                        className="font-display text-base font-semibold"
+                        style={{ color: 'var(--nn-ink)' }}
+                      >
+                        All items checked off!
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setClearConfirmOpen(true)}
+                        style={{ color: 'var(--nn-primary-ink)' }}
+                        className="mt-0.5 text-xs font-semibold underline underline-offset-2"
+                      >
+                        Clear completed items
+                      </button>
+                    </div>
+                  </div>
+                </WobblySurface>
               )}
-              <Sparkles className="h-4 w-4 text-[#6E9B5B]" aria-hidden="true" />
-              <span>Purchased ({purchasedItems.length})</span>
-            </button>
+            </>
+          )}
+        </main>
+      </div>
 
-            <button
-              type="button"
-              onClick={() => setClearConfirmOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-3.5 py-1.5 text-xs font-semibold text-[#B84229] transition-colors hover:border-[#F28B72] hover:bg-[#FDE4DE]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clear completed</span>
-            </button>
-          </div>
+      {/* Bottom-right floating Voice + Quick-Add wobbly buttons */}
+      <div className="fixed right-5 bottom-6 z-30 flex flex-col gap-3 sm:right-8 sm:bottom-8">
+        <WobblyButton
+          tone="secondary"
+          shape="pill"
+          strokeWidth={2.4}
+          onClick={handleOpenVoice}
+          aria-label={
+            voice.isSupported
+              ? 'Add item using voice'
+              : 'Voice input unavailable info'
+          }
+          className="h-[54px] w-[78px]"
+        >
+          <AppIcon
+            icon={voice.isSupported ? Mic01Icon : MicOff01Icon}
+            size={21}
+          />
+        </WobblyButton>
 
-          <AnimatePresence initial={false}>
-            {showPurchased && (
-              <motion.ul
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="mt-1 divide-y divide-[#EFE6DA]/70 overflow-hidden"
-              >
-                {purchasedItems.map((item) => {
-                  const qtyUnit = [item.quantity, item.unit]
-                    .filter(Boolean)
-                    .join(' ');
-                  return (
-                    <li
-                      key={item.id}
-                      className={`flex items-center gap-2.5 ${
-                        isCompact ? 'py-1.5' : 'py-2'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={true}
-                        aria-label={`Uncheck ${item.name} (purchased)`}
-                        onClick={() => onTogglePurchased(item.id)}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors hover:bg-[#FFF9EF]"
-                      >
-                        <span className="flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#7EA96C] bg-[#B9D4AE] text-[#35522B]">
-                          <Check className="h-4 w-4 stroke-[3]" aria-hidden="true" />
-                        </span>
-                      </button>
+        <WobblyButton
+          tone="primary"
+          shape="pill"
+          strokeWidth={2.4}
+          onClick={() => setQuickAddOpen(true)}
+          aria-label="Add item"
+          className="h-[54px] w-[78px]"
+        >
+          <AppIcon icon={Add01Icon} size={22} />
+        </WobblyButton>
+      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setEditingItem(item)}
-                        className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-[#FFF9EF]"
-                      >
-                        <span className="truncate text-base text-[#6B5E54] line-through">
-                          {item.name}
-                        </span>
-                        <span className="sr-only">(purchased)</span>
-                        {qtyUnit && (
-                          <span className="rounded-full border border-[#EFE6DA] bg-[#FFF9EF] px-2.5 py-0.5 text-xs text-[#887B70] line-through">
-                            {qtyUnit}
-                          </span>
-                        )}
-                      </button>
+      {/* Overlays */}
+      <QuickAddSheet
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        onAdd={commitAddItem}
+      />
 
-                      <button
-                        type="button"
-                        onClick={() => onDeleteItem(item.id)}
-                        aria-label={`Delete ${item.name}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#887B70] transition-colors hover:bg-[#FDE4DE] hover:text-[#B84229]"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </motion.ul>
-            )}
-          </AnimatePresence>
-        </section>
-      )}
+      <VoiceOverlay
+        open={voiceOpen}
+        status={voice.status}
+        transcript={voice.transcript}
+        errorMessage={voice.errorMessage}
+        onChangeTranscript={voice.setTranscript}
+        onStop={voice.stop}
+        onRetry={voice.start}
+        onDiscard={handleDiscardVoice}
+        onConfirmAdd={handleConfirmVoice}
+        onSwitchToText={() => {
+          handleDiscardVoice();
+          setQuickAddOpen(true);
+        }}
+      />
 
-      {/* Secondary sheets */}
       <ItemEditSheet
         item={editingItem}
         onClose={() => setEditingItem(null)}
-        onSave={async (id, patch) => {
-          await onUpdateItem(id, patch);
-          onAnnounce(`Updated ${patch.name}`);
+        onSave={async (id, name) => {
+          await onUpdateItem(id, name);
+          onAnnounce(`Updated ${name}`);
         }}
         onDelete={async (id) => {
           await onDeleteItem(id);
@@ -777,7 +518,7 @@ export function ShoppingListScreen({
         onClose={() => setSwitcherOpen(false)}
         lists={lists}
         items={allItems}
-        activeListId={activeList.id}
+        activeListId={activeList?.id ?? null}
         onSelectList={onSelectList}
         onCreateListClick={onOpenCreateList}
       />
@@ -787,9 +528,9 @@ export function ShoppingListScreen({
         onClose={() => setClearConfirmOpen(false)}
         onConfirm={handleClearCompleted}
         title="Clear completed items?"
-        description={`This will remove ${purchasedItems.length} purchased ${
-          purchasedItems.length === 1 ? 'item' : 'items'
-        } from "${activeList.name}". Unpurchased items will stay on your list.`}
+        description={`This removes ${purchasedCount} completed ${
+          purchasedCount === 1 ? 'item' : 'items'
+        } from "${activeList?.name ?? ''}".`}
         confirmLabel="Clear completed"
         isBusy={isClearing}
       />

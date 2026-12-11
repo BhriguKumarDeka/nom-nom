@@ -31,6 +31,7 @@ export interface UpdateItemPatch {
   unit?: string;
   category?: CategoryId;
   isPurchased?: boolean;
+  sortOrder?: number;
 }
 
 export function createGroceryStore(database: NomNomDatabase = defaultDb) {
@@ -47,6 +48,9 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
         let settings = await database.settings.get('app-settings');
         if (!settings) {
           settings = { ...DEFAULT_SETTINGS };
+          await database.settings.put(settings);
+        } else if (!settings.theme) {
+          settings = { ...DEFAULT_SETTINGS, ...settings, theme: 'cabbage' };
           await database.settings.put(settings);
         }
 
@@ -81,7 +85,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
 
   async function getSettings(): Promise<AppSettings> {
     const existing = await database.settings.get('app-settings');
-    return existing ?? { ...DEFAULT_SETTINGS };
+    return existing ? { ...DEFAULT_SETTINGS, ...existing } : { ...DEFAULT_SETTINGS };
   }
 
   async function updateSettings(
@@ -147,8 +151,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
 
   /**
    * Deletes a list and all of its items.
-   * Guarantees the app always retains a valid active list (creating a fresh default
-   * list if the final remaining list was deleted).
+   * Guarantees the app always retains a valid active list.
    */
   async function deleteList(listId: string): Promise<{ nextActiveListId: string }> {
     return database.transaction(
@@ -203,28 +206,39 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
           : settings.defaultCategory;
 
     const now = Date.now();
-    const item: ShoppingItem = {
-      id: createId(),
-      listId: input.listId,
-      name: trimmedName,
-      quantity: input.quantity?.trim() || undefined,
-      unit: input.unit?.trim() || undefined,
-      category: resolvedCategory,
-      isPurchased: false,
-      createdAt: now,
-      updatedAt: now,
-    };
 
-    await database.transaction('rw', database.items, database.lists, async () => {
+    return database.transaction('rw', database.items, database.lists, async () => {
       const parentList = await database.lists.get(input.listId);
       if (!parentList) {
         throw new Error('Target shopping list does not exist.');
       }
+
+      const existingItems = await database.items
+        .where('listId')
+        .equals(input.listId)
+        .toArray();
+      const maxOrder = existingItems.reduce(
+        (max, it) => Math.max(max, it.sortOrder ?? it.createdAt),
+        0,
+      );
+
+      const item: ShoppingItem = {
+        id: createId(),
+        listId: input.listId,
+        name: trimmedName,
+        quantity: input.quantity?.trim() || undefined,
+        unit: input.unit?.trim() || undefined,
+        category: resolvedCategory,
+        isPurchased: false,
+        sortOrder: Math.max(now, maxOrder + 1),
+        createdAt: now,
+        updatedAt: now,
+      };
+
       await database.items.put(item);
       await database.lists.update(input.listId, { updatedAt: now });
+      return item;
     });
-
-    return item;
   }
 
   async function updateItem(
@@ -259,6 +273,8 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
             : existing.category,
         isPurchased:
           patch.isPurchased !== undefined ? patch.isPurchased : existing.isPurchased,
+        sortOrder:
+          patch.sortOrder !== undefined ? patch.sortOrder : existing.sortOrder,
         updatedAt: now,
       };
 
@@ -274,6 +290,17 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
       throw new Error('Item not found.');
     }
     return updateItem(itemId, { isPurchased: !existing.isPurchased });
+  }
+
+  async function reorderItems(listId: string, orderedIds: string[]): Promise<void> {
+    await database.transaction('rw', database.items, database.lists, async () => {
+      const now = Date.now();
+      for (let i = 0; i < orderedIds.length; i += 1) {
+        const id = orderedIds[i];
+        await database.items.update(id, { sortOrder: i + 1 });
+      }
+      await database.lists.update(listId, { updatedAt: now });
+    });
   }
 
   async function deleteItem(itemId: string): Promise<void> {
@@ -415,6 +442,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     addItem,
     updateItem,
     toggleItemPurchased,
+    reorderItems,
     deleteItem,
     clearCompleted,
     exportData,

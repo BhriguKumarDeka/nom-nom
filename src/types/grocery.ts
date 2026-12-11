@@ -8,6 +8,8 @@ export type CategoryId =
   | 'household'
   | 'other';
 
+export type ThemeId = 'cabbage' | 'sakura' | 'lavender' | 'peach';
+
 export interface ShoppingList {
   id: string;
   name: string;
@@ -23,11 +25,10 @@ export interface ShoppingItem {
   unit?: string;
   category: CategoryId;
   isPurchased: boolean;
+  sortOrder?: number;
   createdAt: number;
   updatedAt: number;
 }
-
-export type ScreenId = 'shopping-list' | 'my-lists' | 'settings';
 
 export type DensityPreference = 'comfortable' | 'compact';
 export type MotionPreference = 'system' | 'reduced';
@@ -35,6 +36,7 @@ export type MotionPreference = 'system' | 'reduced';
 export interface AppSettings {
   id: 'app-settings';
   activeListId: string | null;
+  theme: ThemeId;
   defaultCategory: CategoryId;
   autoCategorize: boolean;
   density: DensityPreference;

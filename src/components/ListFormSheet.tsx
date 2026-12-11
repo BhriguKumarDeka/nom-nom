@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { WobblyButton } from '../design-system/HandDrawn';
 import { BottomSheet } from './BottomSheet';
 
 interface ListFormSheetProps {
@@ -56,7 +57,7 @@ export function ListFormSheet({
       title={mode === 'create' ? 'New shopping list' : 'Rename shopping list'}
       subtitle={
         mode === 'create'
-          ? 'Keep separate lists for weekly groceries, weekend hosting, or quick runs.'
+          ? 'Keep separate lists for groceries, parties, or errands.'
           : 'Give this shopping list a new name.'
       }
     >
@@ -64,7 +65,8 @@ export function ListFormSheet({
         <div>
           <label
             htmlFor="list-name-input"
-            className="mb-1.5 block text-sm font-semibold text-[#493C35]"
+            className="mb-1.5 block text-sm font-semibold"
+            style={{ color: 'var(--nn-ink)' }}
           >
             List name
           </label>
@@ -76,37 +78,47 @@ export function ListFormSheet({
               setName(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="e.g. Weekend Farmers Market"
+            placeholder="e.g. Weekend Picnic"
             maxLength={60}
-            className="min-h-[44px] w-full rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-4 py-2.5 text-base text-[#493C35] placeholder:text-[#887B70]"
+            style={{
+              borderColor: 'var(--nn-border)',
+              backgroundColor: 'var(--nn-bg)',
+              color: 'var(--nn-ink)',
+            }}
+            className="nn-wobbly-input min-h-[46px] w-full border-2 px-4 py-2.5 text-base"
           />
           {error && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-[#B84229]">
+            <p
+              role="alert"
+              className="mt-1.5 text-xs font-medium"
+              style={{ color: 'var(--nn-secondary-ink)' }}
+            >
               {error}
             </p>
           )}
         </div>
 
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
-          <button
-            type="button"
+          <WobblyButton
+            tone="neutral"
             onClick={onClose}
             disabled={isSaving}
-            className="min-h-[44px] rounded-2xl border border-[#EFE6DA] bg-[#FFF9EF] px-5 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#EFE6DA]"
+            className="min-h-[44px] px-5 py-2.5 text-sm"
           >
             Cancel
-          </button>
-          <button
+          </WobblyButton>
+          <WobblyButton
             type="submit"
+            tone="primary"
             disabled={isSaving}
-            className="min-h-[44px] rounded-2xl border border-[#E5C97B] bg-[#FFE49A] px-5 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#FAD97D] disabled:opacity-60"
+            className="min-h-[44px] px-5 py-2.5 text-sm"
           >
             {isSaving
               ? 'Saving…'
               : mode === 'create'
                 ? 'Create list'
                 : 'Save name'}
-          </button>
+          </WobblyButton>
         </div>
       </form>
     </BottomSheet>

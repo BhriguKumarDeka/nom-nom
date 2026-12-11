@@ -13,6 +13,28 @@ export class NomNomDatabase extends Dexie {
       items: 'id, listId, category, isPurchased, createdAt, updatedAt',
       settings: 'id',
     });
+
+    this.version(2)
+      .stores({
+        lists: 'id, updatedAt, createdAt',
+        items: 'id, listId, sortOrder, category, isPurchased, createdAt, updatedAt',
+        settings: 'id',
+      })
+      .upgrade(async (tx) => {
+        const itemsTable = tx.table<ShoppingItem, string>('items');
+        await itemsTable.toCollection().modify((item) => {
+          if (typeof item.sortOrder !== 'number') {
+            item.sortOrder = item.createdAt;
+          }
+        });
+
+        const settingsTable = tx.table<AppSettings, string>('settings');
+        await settingsTable.toCollection().modify((s) => {
+          if (!s.theme) {
+            s.theme = 'cabbage';
+          }
+        });
+      });
   }
 }
 
@@ -21,9 +43,10 @@ export const db = new NomNomDatabase();
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'app-settings',
   activeListId: null,
+  theme: 'cabbage',
   defaultCategory: 'other',
   autoCategorize: true,
   density: 'comfortable',
   motionPreference: 'system',
-  showCategoryBadges: true,
+  showCategoryBadges: false,
 };

@@ -3,82 +3,113 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { db } from './db/database';
 import App from './App';
 
-describe('nom-nom App', () => {
+describe('nom-nom App (Hand-drawn UI)', () => {
   beforeEach(async () => {
     await db.items.clear();
     await db.lists.clear();
     await db.settings.clear();
   });
 
-  it('creates a default list on first launch and supports quick-add, check-off, and clear completed', async () => {
+  it('shows empty sad mascot state, adds items via + overlay, toggles strikethrough, and clears completed', async () => {
     render(<App />);
 
     await waitFor(() => {
       expect(screen.getByText('My Groceries')).toBeInTheDocument();
+      expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
     });
 
-    const input = screen.getByPlaceholderText(/Add milk, bread, apples/i);
-    const addButton = screen.getByRole('button', { name: 'Add item' });
+    // Open Quick Add sheet via floating + button
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    const addInput = await screen.findByPlaceholderText(/milk, eggs, strawberries/i);
 
-    fireEvent.change(input, { target: { value: 'Milk' } });
-    fireEvent.click(addButton);
+    fireEvent.change(addInput, { target: { value: 'milk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Milk')).toBeInTheDocument();
+      expect(screen.getByText('milk')).toBeInTheDocument();
     });
 
-    fireEvent.change(input, { target: { value: 'Apples' } });
-    fireEvent.click(addButton);
+    fireEvent.change(addInput, { target: { value: 'eggs' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Apples')).toBeInTheDocument();
-      expect(screen.getByText('0 of 2 bought')).toBeInTheDocument();
+      expect(screen.getByText('eggs')).toBeInTheDocument();
+      expect(screen.getByLabelText('2 remaining out of 2 items')).toHaveTextContent('2');
     });
 
-    // Mark Milk as purchased
-    const milkCheckbox = screen.getByRole('checkbox', {
-      name: 'Mark Milk as purchased',
-    });
-    fireEvent.click(milkCheckbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    // Toggle milk via keyboard/tap
+    const milkRow = screen.getByRole('checkbox', { name: /milk/i });
+    fireEvent.keyDown(milkRow, { key: 'Enter' });
 
     await waitFor(() => {
-      expect(screen.getByText('1 of 2 bought')).toBeInTheDocument();
-      expect(screen.getByText('Purchased (1)')).toBeInTheDocument();
+      expect(milkRow).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByLabelText('1 remaining out of 2 items')).toHaveTextContent('1/2');
     });
 
     // Clear completed requires confirmation
-    fireEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
     await waitFor(() => {
       expect(screen.getByText('Clear completed items?')).toBeInTheDocument();
     });
 
-    const dialog = screen.getByRole('dialog');
-    const confirmClearBtn = dialog.querySelectorAll('button');
-    // Confirm button is the last button inside ConfirmSheet
-    fireEvent.click(confirmClearBtn[confirmClearBtn.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('Milk')).not.toBeInTheDocument();
-      expect(screen.getByText('Apples')).toBeInTheDocument();
+      expect(screen.queryByText('milk')).not.toBeInTheDocument();
+      expect(screen.getByText('eggs')).toBeInTheDocument();
     });
   });
 
-  it('navigates across the three screens and creates/switches lists', async () => {
+  it('opens edit overlay on keyboard edit shortcut or double tap and saves changes', async () => {
     render(<App />);
 
     await waitFor(() => {
       expect(screen.getByText('My Groceries')).toBeInTheDocument();
     });
 
-    // Navigate to My Lists (pick first matching nav button)
-    const myListsButtons = screen.getAllByRole('button', { name: 'My Lists' });
-    fireEvent.click(myListsButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    const addInput = await screen.findByPlaceholderText(/milk, eggs, strawberries/i);
+    fireEvent.change(addInput, { target: { value: 'bread' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(screen.getByText('bread')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    const breadRow = screen.getByRole('checkbox', { name: /bread/i });
+    fireEvent.keyDown(breadRow, { key: 'e' });
+
+    const editInput = await screen.findByLabelText('Item name');
+    fireEvent.change(editInput, { target: { value: 'sourdough bread' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'My Lists' })).toBeInTheDocument();
+      expect(screen.getByText('sourdough bread')).toBeInTheDocument();
+    });
+  });
+
+  it('opens sidebar via nom-nom logo, creates a list, switches theme, and opens Settings', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('My Groceries')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'New list' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('My Lists')).toBeInTheDocument();
+    });
+
+    // Switch pastel theme in sidebar
+    const sakuraBtn = screen.getByRole('button', { name: 'Theme: Sakura & Butter' });
+    fireEvent.click(sakuraBtn);
+    await waitFor(() => {
+      expect(sakuraBtn).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Create a new list
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
     const listNameInput = await screen.findByLabelText('List name');
     fireEvent.change(listNameInput, { target: { value: 'Bakery Run' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create list' }));
@@ -87,9 +118,9 @@ describe('nom-nom App', () => {
       expect(screen.getByText('Bakery Run')).toBeInTheDocument();
     });
 
-    // Navigate to Settings
-    const settingsButtons = screen.getAllByRole('button', { name: 'Settings' });
-    fireEvent.click(settingsButtons[0]);
+    // Open sidebar -> Settings
+    fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
@@ -97,7 +128,7 @@ describe('nom-nom App', () => {
     });
   });
 
-  it('requires user confirmation before adding voice transcript', async () => {
+  it('opens voice overlay on mic tap and requires confirmation before adding transcript', async () => {
     class MockSpeechRecognition {
       lang = 'en-US';
       interimResults = true;
@@ -112,7 +143,7 @@ describe('nom-nom App', () => {
         this.onresult?.({
           results: {
             length: 1,
-            0: { isFinal: true, length: 1, 0: { transcript: 'Strawberries' } },
+            0: { isFinal: true, length: 1, 0: { transcript: 'strawberries' } },
           },
         });
         this.onend?.();
@@ -131,25 +162,17 @@ describe('nom-nom App', () => {
         expect(screen.getByText('My Groceries')).toBeInTheDocument();
       });
 
-      const micButton = screen.getByRole('button', {
-        name: 'Add item using voice',
-      });
-      fireEvent.click(micButton);
+      fireEvent.click(screen.getByRole('button', { name: 'Add item using voice' }));
 
-      const transcriptInput = await screen.findByLabelText(
-        'Recognized grocery item',
-      );
-      expect(transcriptInput).toHaveValue('Strawberries');
-      // Not added yet until confirmed
-      expect(screen.queryByText('Strawberries')).not.toBeInTheDocument();
+      const transcriptInput = await screen.findByLabelText('Recognized grocery item');
+      expect(transcriptInput).toHaveValue('strawberries');
+      expect(screen.queryByText('strawberries')).not.toBeInTheDocument();
 
-      fireEvent.change(transcriptInput, {
-        target: { value: 'Fresh Strawberries' },
-      });
+      fireEvent.change(transcriptInput, { target: { value: 'fresh strawberries' } });
       fireEvent.click(screen.getByRole('button', { name: 'Confirm & Add' }));
 
       await waitFor(() => {
-        expect(screen.getByText('Fresh Strawberries')).toBeInTheDocument();
+        expect(screen.getByText('fresh strawberries')).toBeInTheDocument();
       });
     } finally {
       vi.unstubAllGlobals();

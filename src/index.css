@@ -7,48 +7,56 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-cream: #FFF9EF;
-  --color-surface: #FFFCF7;
-  --color-butter: #FFE49A;
-  --color-tomato: #F28B72;
-  --color-tomato-deep: #B84229;
-  --color-sage: #B9D4AE;
-  --color-sage-soft: #E9F2E4;
-  --color-lavender: #D8CCF2;
-  --color-lavender-soft: #F1ECFA;
-  --color-cocoa: #493C35;
-  --color-muted: #6B5E54;
-  --color-muted-light: #887B70;
-  --color-border: #EFE6DA;
-
   --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Fredoka', 'DM Sans', ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
+  --nn-bg: #FFFFFF;
+  --nn-surface: #FFFFFF;
+  --nn-primary-bg: #CAFA9E;
+  --nn-primary-border: #9CE965;
+  --nn-primary-ink: #3D7A17;
+  --nn-primary-soft: #EBFFDC;
+  --nn-secondary-bg: #F4D5DD;
+  --nn-secondary-border: #E59CAE;
+  --nn-secondary-ink: #9E3E5B;
+  --nn-secondary-soft: #FDF0F4;
+  --nn-ink: #222A1E;
+  --nn-muted: #6A7562;
+  --nn-border: #DCE6D3;
+  --nn-strike-a: #EE7B96;
+  --nn-strike-b: #9FE86C;
+
   color-scheme: light;
-  background-color: #FFF9EF;
-  color: #493C35;
+  background-color: var(--nn-bg);
+  color: var(--nn-ink);
   font-family: var(--font-sans);
 }
 
 html,
 body {
-  background-color: #FFF9EF;
-  color: #493C35;
+  background-color: var(--nn-bg);
+  color: var(--nn-ink);
   margin: 0;
   padding: 0;
   min-height: 100%;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 .font-display {
   font-family: var(--font-display);
 }
 
+/* Hand-drawn subtle asymmetric corners for inputs and drawers */
+.nn-wobbly-input {
+  border-radius: 18px 22px 19px 21px / 20px 18px 22px 19px;
+}
+
 /* Accessible focus ring across keyboard navigation */
 *:focus-visible {
-  outline: 2.5px solid #493C35;
+  outline: 2.5px solid var(--nn-ink);
   outline-offset: 2px;
 }
 
@@ -84,6 +92,6 @@ html[data-reduced-motion='true'] *::after {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #DFD3C3;
+  background: var(--nn-border);
   border-radius: 9999px;
 }

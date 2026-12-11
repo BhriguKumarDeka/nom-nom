@@ -1,4 +1,6 @@
-import { Check, Plus } from 'lucide-react';
+import { Add01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { AppIcon } from '../design-system/AppIcon';
+import { WobblyButton } from '../design-system/HandDrawn';
 import type { ShoppingItem, ShoppingList } from '../types/grocery';
 import { BottomSheet } from './BottomSheet';
 
@@ -25,8 +27,8 @@ export function ListSwitcherSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Switch shopping list"
-      subtitle="Pick a list to view and shop from."
+      title="Switch list"
+      subtitle="Pick a shopping list to view."
     >
       <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-0.5">
         {lists.map((list) => {
@@ -42,25 +44,40 @@ export function ListSwitcherSheet({
                 onSelectList(list.id);
                 onClose();
               }}
-              className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors ${
-                isCurrent
-                  ? 'border-[#493C35] bg-[#FFE49A]/60'
-                  : 'border-[#EFE6DA] bg-[#FFF9EF] hover:bg-[#EFE6DA]/50'
-              }`}
+              style={{
+                borderColor: isCurrent
+                  ? 'var(--nn-primary-border)'
+                  : 'var(--nn-border)',
+                backgroundColor: isCurrent
+                  ? 'var(--nn-primary-soft)'
+                  : 'var(--nn-bg)',
+              }}
+              className="nn-wobbly-input flex min-h-[52px] w-full items-center justify-between gap-3 border-2 px-4 py-3 text-left transition-colors"
             >
               <div className="min-w-0">
-                <p className="truncate font-semibold text-[#493C35]">{list.name}</p>
-                <p className="text-xs text-[#6B5E54]">
+                <p
+                  className="truncate font-semibold"
+                  style={{ color: 'var(--nn-ink)' }}
+                >
+                  {list.name}
+                </p>
+                <p className="text-xs" style={{ color: 'var(--nn-muted)' }}>
                   {listItems.length === 0
-                    ? 'No items yet'
+                    ? 'Empty list'
                     : remaining === 0
-                      ? `All ${listItems.length} purchased`
-                      : `${remaining} to buy · ${listItems.length} total`}
+                      ? `All ${listItems.length} done`
+                      : `${remaining} of ${listItems.length} left`}
                 </p>
               </div>
               {isCurrent && (
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#B9D4AE] text-[#493C35]">
-                  <Check className="h-4 w-4" aria-hidden="true" />
+                <span
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+                  style={{
+                    backgroundColor: 'var(--nn-primary-bg)',
+                    color: 'var(--nn-primary-ink)',
+                  }}
+                >
+                  <AppIcon icon={Tick02Icon} size={16} />
                 </span>
               )}
             </button>
@@ -68,17 +85,17 @@ export function ListSwitcherSheet({
         })}
       </div>
 
-      <button
-        type="button"
+      <WobblyButton
+        tone="primary"
         onClick={() => {
           onClose();
           onCreateListClick();
         }}
-        className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#887B70] bg-[#FFF9EF] px-4 py-2.5 text-sm font-semibold text-[#493C35] transition-colors hover:bg-[#EFE6DA]/60"
+        className="mt-4 min-h-[46px] w-full px-4 py-2.5 text-sm"
       >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        <span>Create new list</span>
-      </button>
+        <AppIcon icon={Add01Icon} size={18} />
+        <span>New list</span>
+      </WobblyButton>
     </BottomSheet>
   );
 }

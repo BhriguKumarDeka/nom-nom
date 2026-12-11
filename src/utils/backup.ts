@@ -5,11 +5,14 @@ import type {
   NomNomExportPayload,
   ShoppingItem,
   ShoppingList,
+  ThemeId,
 } from '../types/grocery';
 
 export type BackupValidationResult =
   | { ok: true; payload: NomNomExportPayload }
   | { ok: false; error: string };
+
+const VALID_THEMES = new Set<ThemeId>(['cabbage', 'sakura', 'lavender', 'peach']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -127,6 +130,8 @@ export function validateImportPayload(rawInput: string | unknown): BackupValidat
         ? (rawItem.category as CategoryId)
         : 'other';
 
+    const createdAt = asValidTimestamp(rawItem.createdAt, now);
+
     validItems.push({
       id: itemId,
       listId: rawItem.listId.trim(),
@@ -141,7 +146,11 @@ export function validateImportPayload(rawInput: string | unknown): BackupValidat
           : undefined,
       category,
       isPurchased: Boolean(rawItem.isPurchased),
-      createdAt: asValidTimestamp(rawItem.createdAt, now),
+      sortOrder:
+        typeof rawItem.sortOrder === 'number' && Number.isFinite(rawItem.sortOrder)
+          ? rawItem.sortOrder
+          : createdAt,
+      createdAt,
       updatedAt: asValidTimestamp(rawItem.updatedAt, now),
     });
   }
@@ -154,6 +163,12 @@ export function validateImportPayload(rawInput: string | unknown): BackupValidat
       seenListIds.has(parsed.settings.activeListId)
     ) {
       sanitizedSettings.activeListId = parsed.settings.activeListId;
+    }
+    if (
+      typeof parsed.settings.theme === 'string' &&
+      VALID_THEMES.has(parsed.settings.theme as ThemeId)
+    ) {
+      sanitizedSettings.theme = parsed.settings.theme as ThemeId;
     }
     if (
       typeof parsed.settings.defaultCategory === 'string' &&
