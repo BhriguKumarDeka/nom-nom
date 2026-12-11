@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Add01Icon,
   ArrowDown01Icon,
+  LeftToRightListBulletIcon,
+  LeftToRightListNumberIcon,
   Mic01Icon,
   MicOff01Icon,
+  MoreHorizontalIcon,
   WifiOff01Icon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
@@ -15,7 +17,6 @@ import { ConfirmSheet } from '../components/ConfirmSheet';
 import { InteractiveGroceryItem } from '../components/InteractiveGroceryItem';
 import { ItemEditSheet } from '../components/ItemEditSheet';
 import { ListSwitcherSheet } from '../components/ListSwitcherSheet';
-import { QuickAddSheet } from '../components/QuickAddSheet';
 import { VoiceOverlay } from '../components/VoiceOverlay';
 
 interface ShoppingListScreenProps {
@@ -25,13 +26,14 @@ interface ShoppingListScreenProps {
   settings: AppSettings;
   isOnline: boolean;
   onOpenSidebar: () => void;
-  onSelectList: (listId: string) => Promise<void>;
+  onSelectList: (listId: string) => void;
   onOpenCreateList: () => void;
+  onToggleListOrdered: (listId: string, isOrdered: boolean) => void;
   onAddItem: (input: { listId: string; name: string }) => Promise<void>;
   onUpdateItem: (itemId: string, name: string) => Promise<void>;
-  onTogglePurchased: (itemId: string) => Promise<void>;
-  onReorderItems: (listId: string, orderedIds: string[]) => Promise<void>;
-  onDeleteItem: (itemId: string) => Promise<void>;
+  onTogglePurchased: (itemId: string) => void;
+  onReorderItems: (listId: string, orderedIds: string[]) => void;
+  onDeleteItem: (itemId: string) => void;
   onClearCompleted: (listId: string) => Promise<void>;
   onAnnounce: (message: string) => void;
 }
@@ -45,6 +47,7 @@ export function ShoppingListScreen({
   onOpenSidebar,
   onSelectList,
   onOpenCreateList,
+  onToggleListOrdered,
   onAddItem,
   onUpdateItem,
   onTogglePurchased,
@@ -53,7 +56,14 @@ export function ShoppingListScreen({
   onClearCompleted,
   onAnnounce,
 }: ShoppingListScreenProps) {
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  // Notion-style inline adding
+  const [isInlineAdding, setIsInlineAdding] = useState(false);
+  const [inlineDraft, setInlineDraft] = useState('');
+  const inlineInputRef = useRef<HTMLInputElement>(null);
+
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -87,8 +97,6 @@ export function ShoppingListScreen({
 
   const displayedItems = draftOrder ?? sortedItems;
 
-  // Map each completed item to its sequential completed index (0, 1, 2...)
-  // so completed items alternate strictly between the theme's two strike colors!
   const strikeIndexMap = useMemo(() => {
     const map = new Map<string, number>();
     let count = 0;
@@ -105,14 +113,36 @@ export function ShoppingListScreen({
   const purchasedCount = sortedItems.filter((i) => i.isPurchased).length;
   const remainingCount = totalCount - purchasedCount;
   const allCompleted = totalCount > 0 && remainingCount === 0;
+  const isOrdered = Boolean(activeList?.isOrdered);
+  const isCompact = settings.density === 'compact';
 
   useEffect(() => {
-    // Clear draft order if underlying list changes while not dragging
     if (!draggingId) {
       setDraftOrder(null);
       draftOrderRef.current = null;
     }
   }, [sortedItems, draggingId]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(e.target as Node)
+      ) {
+        setMoreMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [moreMenuOpen]);
+
+  const focusInlineInput = useCallback(() => {
+    setIsInlineAdding(true);
+    window.requestAnimationFrame(() => {
+      inlineInputRef.current?.focus();
+    });
+  }, []);
 
   const registerRowRef = useCallback(
     (itemId: string, el: HTMLLIElement | null) => {
@@ -170,13 +200,13 @@ export function ShoppingListScreen({
     }
   }, []);
 
-  const handleEndReorder = useCallback(async () => {
+  const handleEndReorder = useCallback(() => {
     const finalOrder = draftOrderRef.current;
     draggingIdRef.current = null;
     setDraggingId(null);
 
     if (activeList && finalOrder) {
-      await onReorderItems(
+      onReorderItems(
         activeList.id,
         finalOrder.map((i) => i.id),
       );
@@ -187,7 +217,7 @@ export function ShoppingListScreen({
   }, [activeList, onReorderItems, onAnnounce]);
 
   const handleMoveKeyboard = useCallback(
-    async (itemId: string, direction: -1 | 1) => {
+    (itemId: string, direction: -1 | 1) => {
       if (!activeList) return;
       const idx = sortedItems.findIndex((i) => i.id === itemId);
       const nextIdx = idx + direction;
@@ -196,7 +226,7 @@ export function ShoppingListScreen({
       const reordered = [...sortedItems];
       const [moved] = reordered.splice(idx, 1);
       reordered.splice(nextIdx, 0, moved);
-      await onReorderItems(
+      onReorderItems(
         activeList.id,
         reordered.map((i) => i.id),
       );
@@ -221,6 +251,42 @@ export function ShoppingListScreen({
     await onAddItem({ listId: activeList?.id ?? '', name: trimmed });
     onAnnounce(`Added ${trimmed}`);
     return true;
+  };
+
+  const handleInlineKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const value = inlineDraft;
+      if (!value.trim()) {
+        setIsInlineAdding(false);
+        return;
+      }
+      setInlineDraft('');
+      await commitAddItem(value);
+      window.requestAnimationFrame(() => {
+        inlineInputRef.current?.focus();
+      });
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setInlineDraft('');
+      setIsInlineAdding(false);
+    } else if (e.key === 'Backspace' && inlineDraft === '') {
+      setIsInlineAdding(false);
+    }
+  };
+
+  const handleInlineBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
+    // Keep focus active if user tapped the floating + button
+    const nextTarget = e.relatedTarget as HTMLElement | null;
+    if (nextTarget?.dataset.quickAddTrigger === 'true') {
+      return;
+    }
+    const pending = inlineDraft.trim();
+    setInlineDraft('');
+    setIsInlineAdding(false);
+    if (pending) {
+      await commitAddItem(pending);
+    }
   };
 
   const handleOpenVoice = () => {
@@ -255,8 +321,6 @@ export function ShoppingListScreen({
       setIsClearing(false);
     }
   };
-
-  const isCompact = settings.density === 'compact';
 
   return (
     <div
@@ -295,8 +359,8 @@ export function ShoppingListScreen({
           )}
         </header>
 
-        {/* List header: "My Groceries v" on left, compact item counter on top-right of list start */}
-        <div className="mt-4 flex items-center justify-between gap-3 px-1">
+        {/* List header row */}
+        <div className="mt-4 flex items-center justify-between gap-2 px-1">
           <button
             type="button"
             onClick={() => setSwitcherOpen(true)}
@@ -305,7 +369,7 @@ export function ShoppingListScreen({
                 ? `Current list: ${activeList.name}. Tap to switch lists`
                 : 'Select shopping list'
             }
-            className="inline-flex min-h-[42px] max-w-[70%] items-center gap-1.5 rounded-2xl px-1.5 py-1 text-left transition-opacity hover:opacity-75"
+            className="inline-flex min-h-[42px] max-w-[60%] items-center gap-1.5 rounded-2xl px-1.5 py-1 text-left transition-opacity hover:opacity-75"
           >
             <span
               className="truncate text-[17px] font-semibold tracking-[-0.01em]"
@@ -320,19 +384,19 @@ export function ShoppingListScreen({
             />
           </button>
 
-          {totalCount > 0 && (
-            <div className="flex shrink-0 items-center gap-2">
-              {purchasedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setClearConfirmOpen(true)}
-                  style={{ color: 'var(--nn-secondary-ink)' }}
-                  className="rounded-full px-2 py-1 text-xs font-semibold opacity-80 transition-opacity hover:opacity-100"
-                >
-                  clear
-                </button>
-              )}
+          <div className="relative flex shrink-0 items-center gap-1.5" ref={moreMenuRef}>
+            {purchasedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setClearConfirmOpen(true)}
+                style={{ color: 'var(--nn-secondary-ink)' }}
+                className="rounded-full px-2 py-1 text-xs font-semibold opacity-80 transition-opacity hover:opacity-100"
+              >
+                clear
+              </button>
+            )}
 
+            {totalCount > 0 && (
               <span
                 aria-label={`${remainingCount} remaining out of ${totalCount} items`}
                 title={`${remainingCount} left · ${totalCount} total`}
@@ -347,13 +411,65 @@ export function ShoppingListScreen({
                   ? `${remainingCount}/${totalCount}`
                   : totalCount}
               </span>
-            </div>
-          )}
+            )}
+
+            {activeList && (
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                aria-label="List options"
+                aria-expanded={moreMenuOpen}
+                style={{ color: 'var(--nn-muted)' }}
+                className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-black/5"
+              >
+                <AppIcon icon={MoreHorizontalIcon} size={18} />
+              </button>
+            )}
+
+            {moreMenuOpen && activeList && (
+              <div
+                role="menu"
+                style={{
+                  backgroundColor: 'var(--nn-surface)',
+                  borderColor: 'var(--nn-border)',
+                }}
+                className="nn-wobbly-input absolute top-10 right-0 z-30 w-52 border p-1.5 shadow-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggleListOrdered(activeList.id, !isOrdered);
+                    setMoreMenuOpen(false);
+                    onAnnounce(
+                      !isOrdered
+                        ? 'Switched to ordered list'
+                        : 'Switched to unordered list',
+                    );
+                  }}
+                  style={{ color: 'var(--nn-ink)' }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-black/5"
+                >
+                  <AppIcon
+                    icon={
+                      isOrdered
+                        ? LeftToRightListBulletIcon
+                        : LeftToRightListNumberIcon
+                    }
+                    size={16}
+                  />
+                  <span>
+                    {isOrdered ? 'Make unordered list' : 'Make ordered list'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Main shopping list content */}
         <main className="mt-4">
-          {totalCount === 0 ? (
+          {totalCount === 0 && !isInlineAdding ? (
             <WobblySurface
               variant="soft-primary"
               shape="box"
@@ -364,16 +480,16 @@ export function ShoppingListScreen({
                 <img
                   src="/moods/nomnom-sad-web.png"
                   alt="Sad hungry nom-nom mascot"
-                  className="h-32 w-32 object-contain"
+                  className="h-48 w-48 object-contain"
                 />
                 <h1
-                  className="mt-4 font-display text-xl font-semibold"
+                  className="mt-4 font-display text-2xl font-semibold"
                   style={{ color: 'var(--nn-ink)' }}
                 >
                   Your basket is empty
                 </h1>
                 <p
-                  className="mt-1.5 max-w-[250px] text-sm leading-relaxed"
+                  className="mt-1.5 max-w-[260px] text-sm leading-relaxed"
                   style={{ color: 'var(--nn-muted)' }}
                 >
                   Tap the + or mic button to start building your list in seconds.
@@ -382,61 +498,97 @@ export function ShoppingListScreen({
             </WobblySurface>
           ) : (
             <>
-              <ul
-                aria-label="Grocery items"
-                className="space-y-0.5"
-              >
-                <AnimatePresence initial={false}>
-                  {displayedItems.map((item, idx) => (
-                    <InteractiveGroceryItem
-                      key={item.id}
-                      item={item}
-                      index={idx}
-                      strikeColorIndex={strikeIndexMap.get(item.id) ?? 0}
-                      isCompact={isCompact}
-                      isDraggingThis={draggingId === item.id}
-                      onToggle={onTogglePurchased}
-                      onEdit={setEditingItem}
-                      onDelete={onDeleteItem}
-                      onStartReorder={(id) => handleStartReorder(id)}
-                      onMoveReorder={handleMoveReorder}
-                      onEndReorder={handleEndReorder}
-                      onMoveKeyboard={handleMoveKeyboard}
-                      registerRowRef={registerRowRef}
+              <ul aria-label="Grocery items" className="space-y-0.5">
+                {displayedItems.map((item, idx) => (
+                  <InteractiveGroceryItem
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    orderNumber={isOrdered ? idx + 1 : undefined}
+                    strikeColorIndex={strikeIndexMap.get(item.id) ?? 0}
+                    isCompact={isCompact}
+                    isDraggingThis={draggingId === item.id}
+                    onToggle={onTogglePurchased}
+                    onEdit={setEditingItem}
+                    onDelete={onDeleteItem}
+                    onStartReorder={(id) => handleStartReorder(id)}
+                    onMoveReorder={handleMoveReorder}
+                    onEndReorder={handleEndReorder}
+                    onMoveKeyboard={handleMoveKeyboard}
+                    registerRowRef={registerRowRef}
+                  />
+                ))}
+
+                {/* Notion-style inline typing line */}
+                {isInlineAdding && (
+                  <li
+                    className={`flex items-center gap-2.5 px-2 ${
+                      isCompact ? 'min-h-[38px] py-1' : 'min-h-[50px] py-2'
+                    }`}
+                  >
+                    {isOrdered && (
+                      <span
+                        aria-hidden="true"
+                        style={{ color: 'var(--nn-muted)' }}
+                        className={`w-6 shrink-0 text-right font-medium tabular-nums ${
+                          isCompact ? 'text-[15px]' : 'text-[17px]'
+                        }`}
+                      >
+                        {displayedItems.length + 1}.
+                      </span>
+                    )}
+                    <input
+                      ref={inlineInputRef}
+                      type="text"
+                      value={inlineDraft}
+                      onChange={(e) => setInlineDraft(e.target.value)}
+                      onKeyDown={handleInlineKeyDown}
+                      onBlur={handleInlineBlur}
+                      aria-label="New grocery item"
+                      placeholder="Type an item and press Enter…"
+                      autoComplete="off"
+                      style={{ color: 'var(--nn-ink)' }}
+                      className={`w-full border-0 bg-transparent font-medium leading-snug tracking-[-0.01em] placeholder:opacity-40 focus:outline-none ${
+                        isCompact ? 'text-[18px]' : 'text-[21px]'
+                      }`}
                     />
-                  ))}
-                </AnimatePresence>
+                  </li>
+                )}
               </ul>
 
-              {allCompleted && (
+              {allCompleted && !isInlineAdding && (
                 <WobblySurface
                   variant="soft-primary"
                   shape="box"
-                  strokeWidth={3}
-                  className="mt-6 px-5 py-5 text-center"
+                  strokeWidth={4}
+                  className="mt-6 px-6 py-9 text-center"
                 >
-                  <div className="flex items-center justify-center gap-4">
+                  <div className="flex flex-col items-center">
                     <img
                       src="/moods/nomnom-happy-web.png"
                       alt="Happy nom-nom mascot"
-                      className="h-16 w-16 shrink-0 object-contain"
+                      className="h-44 w-44 object-contain"
                     />
-                    <div className="text-left">
-                      <p
-                        className="font-display text-base font-semibold"
-                        style={{ color: 'var(--nn-ink)' }}
-                      >
-                        All items checked off!
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setClearConfirmOpen(true)}
-                        style={{ color: 'var(--nn-primary-ink)' }}
-                        className="mt-0.5 text-xs font-semibold underline underline-offset-2"
-                      >
-                        Clear completed items
-                      </button>
-                    </div>
+                    <h2
+                      className="mt-3 font-display text-2xl font-semibold"
+                      style={{ color: 'var(--nn-ink)' }}
+                    >
+                      All done!
+                    </h2>
+                    <p
+                      className="mt-1 text-sm"
+                      style={{ color: 'var(--nn-muted)' }}
+                    >
+                      Everything on your list is checked off.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setClearConfirmOpen(true)}
+                      style={{ color: 'var(--nn-primary-ink)' }}
+                      className="mt-3 text-xs font-semibold underline underline-offset-4"
+                    >
+                      Clear completed items
+                    </button>
                   </div>
                 </WobblySurface>
               )}
@@ -445,7 +597,7 @@ export function ShoppingListScreen({
         </main>
       </div>
 
-      {/* Bottom-right floating Voice + Quick-Add wobbly buttons */}
+      {/* Bottom-right floating Voice + Notion-inline Add wobbly buttons */}
       <div className="fixed right-5 bottom-6 z-30 flex flex-col gap-3 sm:right-8 sm:bottom-8">
         <WobblyButton
           tone="secondary"
@@ -469,20 +621,14 @@ export function ShoppingListScreen({
           tone="primary"
           shape="pill"
           strokeWidth={2.4}
-          onClick={() => setQuickAddOpen(true)}
+          data-quick-add-trigger="true"
+          onClick={focusInlineInput}
           aria-label="Add item"
           className="h-[54px] w-[78px]"
         >
           <AppIcon icon={Add01Icon} size={22} />
         </WobblyButton>
       </div>
-
-      {/* Overlays */}
-      <QuickAddSheet
-        open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        onAdd={commitAddItem}
-      />
 
       <VoiceOverlay
         open={voiceOpen}
@@ -496,7 +642,7 @@ export function ShoppingListScreen({
         onConfirmAdd={handleConfirmVoice}
         onSwitchToText={() => {
           handleDiscardVoice();
-          setQuickAddOpen(true);
+          focusInlineInput();
         }}
       />
 
@@ -508,7 +654,7 @@ export function ShoppingListScreen({
           onAnnounce(`Updated ${name}`);
         }}
         onDelete={async (id) => {
-          await onDeleteItem(id);
+          onDeleteItem(id);
           onAnnounce('Item deleted');
         }}
       />

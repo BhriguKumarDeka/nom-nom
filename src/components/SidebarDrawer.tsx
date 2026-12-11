@@ -3,11 +3,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Add01Icon,
   Cancel01Icon,
-  CheckListIcon,
   Delete02Icon,
   PencilEdit01Icon,
   Settings01Icon,
-  Tick02Icon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
 import { WobblyButton } from '../design-system/HandDrawn';
@@ -28,12 +26,11 @@ interface SidebarDrawerProps {
   allItems: ShoppingItem[];
   activeListId: string | null;
   settings: AppSettings;
-  isOnline: boolean;
-  onSelectList: (listId: string) => Promise<void>;
+  onSelectList: (listId: string) => void;
   onCreateList: (name: string) => Promise<void>;
   onRenameList: (listId: string, name: string) => Promise<void>;
   onDeleteList: (listId: string) => Promise<void>;
-  onChangeTheme: (theme: ThemeId) => Promise<void>;
+  onChangeTheme: (theme: ThemeId) => void;
   onOpenSettings: () => void;
 }
 
@@ -44,7 +41,6 @@ export function SidebarDrawer({
   allItems,
   activeListId,
   settings,
-  isOnline,
   onSelectList,
   onCreateList,
   onRenameList,
@@ -96,23 +92,24 @@ export function SidebarDrawer({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
               onClick={onClose}
-              className="fixed inset-0 bg-black/25 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-black/25"
             />
 
             <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
               style={{
                 backgroundColor: 'var(--nn-surface)',
                 borderColor: 'var(--nn-border)',
               }}
-              className="relative z-10 flex h-full w-[84vw] max-w-[330px] flex-col rounded-r-[32px] border-r-2 p-5 shadow-2xl"
+              className="relative z-10 flex h-full w-[84vw] max-w-[330px] flex-col rounded-r-[28px] border-r p-5 shadow-2xl"
             >
               {/* Brand header */}
-              <div className="flex items-center justify-between gap-2 pb-4">
+              <div className="flex items-center justify-between gap-2 pb-5">
                 <div className="flex items-center gap-2.5">
                   <img
                     src="/icons/nomnomlogo.svg"
@@ -127,34 +124,32 @@ export function SidebarDrawer({
                     >
                       nom-nom
                     </p>
-                    <p className="text-[11px]" style={{ color: 'var(--nn-muted)' }}>
-                      {isOnline ? 'Everyday shopping buddy' : 'Offline mode · local'}
+                    <p className="text-xs" style={{ color: 'var(--nn-muted)' }}>
+                      Lettuce organize
                     </p>
                   </div>
                 </div>
 
-                <WobblyButton
-                  tone="neutral"
+                <button
+                  type="button"
                   onClick={onClose}
                   aria-label="Close sidebar"
-                  className="h-10 w-10 shrink-0"
+                  style={{ color: 'var(--nn-ink)' }}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5"
                 >
-                  <AppIcon icon={Cancel01Icon} size={18} />
-                </WobblyButton>
+                  <AppIcon icon={Cancel01Icon} size={20} />
+                </button>
               </div>
 
-              {/* My Lists section */}
+              {/* My Lists section (no extra heading/tick icons) */}
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <AppIcon icon={CheckListIcon} size={16} />
-                    <h2
-                      className="font-display text-sm font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--nn-muted)' }}
-                    >
-                      My Lists
-                    </h2>
-                  </div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h2
+                    className="font-display text-sm font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--nn-muted)' }}
+                  >
+                    My Lists
+                  </h2>
 
                   <WobblyButton
                     tone="primary"
@@ -189,27 +184,18 @@ export function SidebarDrawer({
                       >
                         <button
                           type="button"
-                          onClick={async () => {
-                            await onSelectList(list.id);
+                          onClick={() => {
+                            onSelectList(list.id);
                             onClose();
                           }}
                           className="min-w-0 flex-1 text-left"
                         >
-                          <div className="flex items-center gap-1.5">
-                            {isActive && (
-                              <AppIcon
-                                icon={Tick02Icon}
-                                size={14}
-                                className="shrink-0"
-                              />
-                            )}
-                            <span
-                              className="truncate text-sm font-semibold"
-                              style={{ color: 'var(--nn-ink)' }}
-                            >
-                              {list.name}
-                            </span>
-                          </div>
+                          <span
+                            className="block truncate text-sm font-semibold"
+                            style={{ color: 'var(--nn-ink)' }}
+                          >
+                            {list.name}
+                          </span>
                           <p
                             className="text-[11px]"
                             style={{ color: 'var(--nn-muted)' }}
@@ -247,11 +233,8 @@ export function SidebarDrawer({
                 </div>
               </div>
 
-              {/* Pastel theme quick picker + Settings */}
-              <div
-                className="mt-4 space-y-3 border-t pt-4"
-                style={{ borderColor: 'var(--nn-border)' }}
-              >
+              {/* Theme picker (no line above) + Settings button */}
+              <div className="mt-4 space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <span
                     className="text-xs font-semibold"
@@ -259,7 +242,11 @@ export function SidebarDrawer({
                   >
                     Theme
                   </span>
-                  <div className="flex items-center gap-2" role="group" aria-label="Choose color theme">
+                  <div
+                    className="flex items-center gap-2"
+                    role="group"
+                    aria-label="Choose color theme"
+                  >
                     {THEME_LIST.map((theme) => {
                       const active = settings.theme === theme.id;
                       return (
@@ -271,7 +258,9 @@ export function SidebarDrawer({
                           aria-pressed={active}
                           title={theme.name}
                           style={{
-                            borderColor: active ? 'var(--nn-ink)' : theme.primaryBorder,
+                            borderColor: active
+                              ? 'var(--nn-ink)'
+                              : theme.primaryBorder,
                             background: `linear-gradient(135deg, ${theme.primaryBg} 50%, ${theme.secondaryBg} 50%)`,
                           }}
                           className={`h-7 w-7 rounded-full border-2 transition-transform ${

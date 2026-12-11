@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import { Delete02Icon, DragDropVerticalIcon } from '@hugeicons/core-free-icons';
+import { Delete02Icon } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
 import { WobblyStrikethrough } from '../design-system/HandDrawn';
 import type { ShoppingItem } from '../types/grocery';
@@ -8,6 +7,7 @@ import type { ShoppingItem } from '../types/grocery';
 interface InteractiveGroceryItemProps {
   item: ShoppingItem;
   index: number;
+  orderNumber?: number;
   strikeColorIndex: number;
   isCompact: boolean;
   isDraggingThis: boolean;
@@ -21,13 +21,14 @@ interface InteractiveGroceryItemProps {
   registerRowRef: (itemId: string, el: HTMLLIElement | null) => void;
 }
 
-const SWIPE_DELETE_THRESHOLD = 88;
-const HOLD_DURATION_MS = 320;
-const DOUBLE_TAP_WINDOW_MS = 250;
+const SWIPE_DELETE_THRESHOLD = 82;
+const HOLD_DURATION_MS = 280;
+const DOUBLE_TAP_WINDOW_MS = 240;
 
 export function InteractiveGroceryItem({
   item,
   index,
+  orderNumber,
   strikeColorIndex,
   isCompact,
   isDraggingThis,
@@ -49,6 +50,7 @@ export function InteractiveGroceryItem({
     startX: number;
     startY: number;
     mode: 'pending' | 'swipe' | 'reorder' | 'cancelled';
+    didGesture: boolean;
     holdTimer: number | null;
   }>({
     active: false,
@@ -56,23 +58,18 @@ export function InteractiveGroceryItem({
     startX: 0,
     startY: 0,
     mode: 'pending',
+    didGesture: false,
     holdTimer: null,
   });
 
-  const tapRef = useRef<{
-    lastTapTime: number;
-    singleTapTimer: number | null;
-  }>({
-    lastTapTime: 0,
-    singleTapTimer: null,
-  });
+  const lastTapRef = useRef<number>(0);
 
   useEffect(() => {
-    const tapState = tapRef.current;
     const gestureState = gestureRef.current;
     return () => {
-      if (tapState.singleTapTimer) window.clearTimeout(tapState.singleTapTimer);
-      if (gestureState.holdTimer) window.clearTimeout(gestureState.holdTimer);
+      if (gestureState.holdTimer !== null) {
+        window.clearTimeout(gestureState.holdTimer);
+      }
     };
   }, []);
 
@@ -83,29 +80,23 @@ export function InteractiveGroceryItem({
     }
   };
 
-  const handleTap = () => {
+  /**
+   * Instant 0ms single-tap toggle; if a second tap arrives within 240ms,
+   * reverts the first toggle cleanly and opens the Edit sheet.
+   */
+  const handleInstantTap = () => {
     const now = Date.now();
-    const elapsed = now - tapRef.current.lastTapTime;
+    const elapsed = now - lastTapRef.current;
 
     if (elapsed > 0 && elapsed < DOUBLE_TAP_WINDOW_MS) {
-      // Double tap -> cancel single-tap toggle and open Edit overlay
-      if (tapRef.current.singleTapTimer !== null) {
-        window.clearTimeout(tapRef.current.singleTapTimer);
-        tapRef.current.singleTapTimer = null;
-      }
-      tapRef.current.lastTapTime = 0;
+      lastTapRef.current = 0;
+      onToggle(item.id);
       onEdit(item);
       return;
     }
 
-    tapRef.current.lastTapTime = now;
-    if (tapRef.current.singleTapTimer !== null) {
-      window.clearTimeout(tapRef.current.singleTapTimer);
-    }
-    tapRef.current.singleTapTimer = window.setTimeout(() => {
-      tapRef.current.singleTapTimer = null;
-      onToggle(item.id);
-    }, DOUBLE_TAP_WINDOW_MS);
+    lastTapRef.current = now;
+    onToggle(item.id);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLLIElement>) => {
@@ -118,18 +109,20 @@ export function InteractiveGroceryItem({
       startX: e.clientX,
       startY: e.clientY,
       mode: 'pending',
+      didGesture: false,
       holdTimer: window.setTimeout(() => {
         if (!gestureRef.current.active || gestureRef.current.mode !== 'pending') {
           return;
         }
         gestureRef.current.mode = 'reorder';
+        gestureRef.current.didGesture = true;
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
           // Ignore pointer capture errors
         }
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          navigator.vibrate(14);
+          navigator.vibrate(12);
         }
         onStartReorder(item.id, e.clientY);
       }, HOLD_DURATION_MS),
@@ -150,17 +143,18 @@ export function InteractiveGroceryItem({
     }
 
     if (g.mode === 'pending') {
-      // If user moves vertically first (scrolling), cancel hold & let browser scroll
+      // Allow tiny natural finger jitter (up to 9px) before deciding scroll/swipe
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
         clearHoldTimer();
         g.mode = 'cancelled';
+        g.didGesture = true;
         return;
       }
 
-      // If user drags right horizontally -> enter swipe-to-delete
-      if (dx > 12 && dx > Math.abs(dy) * 1.2) {
+      if (dx > 12 && dx > Math.abs(dy) * 1.15) {
         clearHoldTimer();
         g.mode = 'swipe';
+        g.didGesture = true;
         setIsSwiping(true);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -171,8 +165,7 @@ export function InteractiveGroceryItem({
     }
 
     if (g.mode === 'swipe') {
-      const clamped = Math.max(0, Math.min(160, dx));
-      setSwipeX(clamped);
+      setSwipeX(Math.max(0, Math.min(150, dx)));
     }
   };
 
@@ -182,9 +175,13 @@ export function InteractiveGroceryItem({
 
     clearHoldTimer();
     const mode = g.mode;
+    const didGesture = g.didGesture;
+    const dist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
+
     g.active = false;
     g.pointerId = null;
     g.mode = 'pending';
+    g.didGesture = false;
 
     if (mode === 'reorder') {
       onEndReorder();
@@ -195,15 +192,15 @@ export function InteractiveGroceryItem({
       setIsSwiping(false);
       if (!isCancel && swipeX >= SWIPE_DELETE_THRESHOLD) {
         setSwipeX(220);
-        window.setTimeout(() => onDelete(item.id), 110);
+        window.setTimeout(() => onDelete(item.id), 90);
       } else {
         setSwipeX(0);
       }
       return;
     }
 
-    if (mode === 'pending' && !isCancel) {
-      handleTap();
+    if (!isCancel && !didGesture && mode === 'pending' && dist < 10) {
+      handleInstantTap();
     }
   };
 
@@ -229,17 +226,8 @@ export function InteractiveGroceryItem({
   const readyToDelete = swipeX >= SWIPE_DELETE_THRESHOLD;
 
   return (
-    <motion.li
+    <li
       ref={(el) => registerRowRef(item.id, el)}
-      layout="position"
-      initial={{ opacity: 0, y: -6 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        scale: isDraggingThis ? 1.03 : 1,
-      }}
-      exit={{ opacity: 0, x: 60 }}
-      transition={{ duration: 0.16 }}
       tabIndex={0}
       role="checkbox"
       aria-checked={item.isPurchased}
@@ -249,15 +237,17 @@ export function InteractiveGroceryItem({
       onPointerMove={handlePointerMove}
       onPointerUp={(e) => finishPointer(e, false)}
       onPointerCancel={(e) => finishPointer(e, true)}
+      onContextMenu={(e) => e.preventDefault()}
       style={{
         touchAction: isDraggingThis ? 'none' : 'pan-y',
+        transform: isDraggingThis ? 'scale(1.02)' : 'scale(1)',
         backgroundColor: isDraggingThis ? 'var(--nn-primary-soft)' : 'transparent',
       }}
-      className={`relative select-none overflow-hidden rounded-2xl outline-none transition-shadow ${
-        isDraggingThis ? 'z-20 shadow-lg ring-2 ring-[var(--nn-primary-border)]' : ''
+      className={`relative select-none overflow-hidden rounded-2xl border-0 outline-none transition-transform duration-150 ${
+        isDraggingThis ? 'z-20 shadow-md' : ''
       }`}
     >
-      {/* Swipe-right delete backdrop */}
+      {/* Swipe-right delete reveal */}
       {swipeX > 4 && (
         <div
           aria-hidden="true"
@@ -266,7 +256,7 @@ export function InteractiveGroceryItem({
               ? 'var(--nn-secondary-bg)'
               : 'var(--nn-secondary-soft)',
             color: 'var(--nn-secondary-ink)',
-            opacity: Math.min(1, swipeX / 60),
+            opacity: Math.min(1, swipeX / 55),
           }}
           className="nn-wobbly-input absolute inset-0 flex items-center gap-2 px-4 text-xs font-semibold"
         >
@@ -275,22 +265,36 @@ export function InteractiveGroceryItem({
         </div>
       )}
 
-      {/* Main row content */}
+      {/* Borderless row */}
       <div
         style={{
           transform: `translateX(${swipeX}px)`,
-          transition: isSwiping ? 'none' : 'transform 180ms ease-out',
+          transition: isSwiping ? 'none' : 'transform 150ms ease-out',
           backgroundColor: isDraggingThis ? 'var(--nn-primary-soft)' : 'var(--nn-bg)',
         }}
-        className={`relative z-10 flex items-center justify-between gap-3 px-2 ${
-          isCompact ? 'min-h-[42px] py-1.5' : 'min-h-[50px] py-2.5'
+        className={`relative z-10 flex items-center gap-2.5 px-2 ${
+          isCompact ? 'min-h-[38px] py-1' : 'min-h-[50px] py-2'
         }`}
       >
+        {orderNumber !== undefined && (
+          <span
+            aria-hidden="true"
+            style={{ color: 'var(--nn-muted)' }}
+            className={`w-6 shrink-0 text-right font-medium tabular-nums ${
+              isCompact ? 'text-[15px]' : 'text-[17px]'
+            }`}
+          >
+            {orderNumber}.
+          </span>
+        )}
+
         <div className="min-w-0 flex-1">
           <span
-            className="relative inline-block max-w-full break-words text-[21px] font-medium leading-snug tracking-[-0.01em]"
+            className={`relative inline-block max-w-full break-words font-medium leading-snug tracking-[-0.01em] ${
+              isCompact ? 'text-[18px]' : 'text-[21px]'
+            }`}
             style={{
-              color: item.isPurchased ? 'var(--nn-ink)' : 'var(--nn-ink)',
+              color: 'var(--nn-ink)',
               opacity: item.isPurchased ? 0.85 : 1,
             }}
           >
@@ -303,17 +307,7 @@ export function InteractiveGroceryItem({
             )}
           </span>
         </div>
-
-        {isDraggingThis && (
-          <span
-            aria-hidden="true"
-            style={{ color: 'var(--nn-primary-ink)' }}
-            className="shrink-0"
-          >
-            <AppIcon icon={DragDropVerticalIcon} size={18} />
-          </span>
-        )}
       </div>
-    </motion.li>
+    </li>
   );
 }

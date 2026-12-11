@@ -1,18 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  Cancel01Icon,
   Download01Icon,
-  InformationCircleIcon,
-  PaintBoardIcon,
   RefreshIcon,
   SmartPhone01Icon,
-  SparklesIcon,
   Tick02Icon,
   Upload01Icon,
-  Wifi01Icon,
-  WifiOff01Icon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
-import { WobblyButton, WobblySurface } from '../design-system/HandDrawn';
 import { THEME_LIST } from '../design-system/themes';
 import type {
   AppSettings,
@@ -20,7 +16,6 @@ import type {
   ThemeId,
 } from '../types/grocery';
 import { validateImportPayload } from '../utils/backup';
-import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
 
 interface SettingsSheetProps {
@@ -31,7 +26,7 @@ interface SettingsSheetProps {
   isInstalled: boolean;
   canPromptInstall: boolean;
   onPromptInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
-  onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => Promise<void>;
+  onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => void;
   onExportData: () => Promise<NomNomExportPayload>;
   onImportData: (payload: NomNomExportPayload) => Promise<{
     listCount: number;
@@ -55,13 +50,27 @@ export function SettingsSheet({
   onResetData,
   onAnnounce,
 }: SettingsSheetProps) {
+  const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] =
     useState<NomNomExportPayload | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
 
   const handleExport = async () => {
     setImportError(null);
@@ -146,381 +155,421 @@ export function SettingsSheet({
     }
   };
 
+  const handleDirectInstall = async () => {
+    if (canPromptInstall) {
+      const outcome = await onPromptInstall();
+      if (outcome === 'accepted') {
+        onAnnounce('nom-nom installed');
+        return;
+      }
+    }
+    setShowInstallHelp((prev) => !prev);
+  };
+
   return (
     <>
-      <BottomSheet
-        open={open}
-        onClose={onClose}
-        title="Settings"
-        subtitle="Themes, backups, and offline app details."
-      >
-        <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
-          {/* Pastel Theme selector */}
-          <section aria-labelledby="settings-theme-heading" className="space-y-2.5">
-            <div className="flex items-center gap-2">
-              <AppIcon icon={PaintBoardIcon} size={17} />
-              <h3
-                id="settings-theme-heading"
-                className="font-display text-base font-semibold"
-                style={{ color: 'var(--nn-ink)' }}
-              >
-                Pastel Theme
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {THEME_LIST.map((theme) => {
-                const selected = settings.theme === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() =>
-                      onUpdateSettings({ theme: theme.id as ThemeId })
-                    }
-                    style={{
-                      borderColor: selected
-                        ? theme.primaryBorder
-                        : 'var(--nn-border)',
-                      backgroundColor: selected
-                        ? theme.primarySoft
-                        : 'var(--nn-bg)',
-                    }}
-                    className="nn-wobbly-input flex min-h-[56px] items-center gap-2.5 border-2 px-3 py-2 text-left transition-transform active:scale-[0.98]"
-                  >
-                    <span className="flex shrink-0 -space-x-1.5">
-                      <span
-                        className="h-5 w-5 rounded-full border border-white"
-                        style={{ backgroundColor: theme.primaryBg }}
-                      />
-                      <span
-                        className="h-5 w-5 rounded-full border border-white"
-                        style={{ backgroundColor: theme.secondaryBg }}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className="block truncate text-xs font-semibold"
-                        style={{ color: 'var(--nn-ink)' }}
-                      >
-                        {theme.name}
-                      </span>
-                      <span
-                        className="block truncate text-[11px]"
-                        style={{ color: 'var(--nn-muted)' }}
-                      >
-                        {theme.tagline}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Appearance */}
-          <section
-            aria-labelledby="settings-appearance-heading"
-            className="space-y-3 border-t pt-4"
-            style={{ borderColor: 'var(--nn-border)' }}
+      <AnimatePresence>
+        {open && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
           >
-            <div className="flex items-center gap-2">
-              <AppIcon icon={SparklesIcon} size={17} />
-              <h3
-                id="settings-appearance-heading"
-                className="font-display text-base font-semibold"
-                style={{ color: 'var(--nn-ink)' }}
-              >
-                Appearance
-              </h3>
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--nn-ink)' }}>
-                  Spacing
-                </p>
-                <p className="text-xs" style={{ color: 'var(--nn-muted)' }}>
-                  Roomy or compact item rows
-                </p>
-              </div>
-              <div
-                className="nn-wobbly-input inline-flex border p-1"
-                style={{ borderColor: 'var(--nn-border)' }}
-              >
-                {(['comfortable', 'compact'] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={settings.density === option}
-                    onClick={() => onUpdateSettings({ density: option })}
-                    style={{
-                      backgroundColor:
-                        settings.density === option
-                          ? 'var(--nn-primary-bg)'
-                          : 'transparent',
-                      color:
-                        settings.density === option
-                          ? 'var(--nn-primary-ink)'
-                          : 'var(--nn-muted)',
-                    }}
-                    className="min-h-[34px] rounded-xl px-3 py-1 text-xs font-semibold capitalize transition-colors"
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--nn-ink)' }}>
-                  Motion
-                </p>
-                <p className="text-xs" style={{ color: 'var(--nn-muted)' }}>
-                  Respect device setting or reduce animations
-                </p>
-              </div>
-              <div
-                className="nn-wobbly-input inline-flex border p-1"
-                style={{ borderColor: 'var(--nn-border)' }}
-              >
-                {(
-                  [
-                    { id: 'system', label: 'System' },
-                    { id: 'reduced', label: 'Reduced' },
-                  ] as const
-                ).map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={settings.motionPreference === option.id}
-                    onClick={() =>
-                      onUpdateSettings({ motionPreference: option.id })
-                    }
-                    style={{
-                      backgroundColor:
-                        settings.motionPreference === option.id
-                          ? 'var(--nn-primary-bg)'
-                          : 'transparent',
-                      color:
-                        settings.motionPreference === option.id
-                          ? 'var(--nn-primary-ink)'
-                          : 'var(--nn-muted)',
-                    }}
-                    className="min-h-[34px] rounded-xl px-3 py-1 text-xs font-semibold transition-colors"
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Backup & Data */}
-          <section
-            aria-labelledby="settings-data-heading"
-            className="space-y-3 border-t pt-4"
-            style={{ borderColor: 'var(--nn-border)' }}
-          >
-            <h3
-              id="settings-data-heading"
-              className="font-display text-base font-semibold"
-              style={{ color: 'var(--nn-ink)' }}
-            >
-              Backups & Data
-            </h3>
-
-            {statusMessage && (
-              <div
-                role="status"
-                className="nn-wobbly-input flex items-center gap-2 border px-3 py-2 text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--nn-primary-soft)',
-                  borderColor: 'var(--nn-primary-border)',
-                  color: 'var(--nn-primary-ink)',
-                }}
-              >
-                <AppIcon icon={Tick02Icon} size={16} />
-                <span>{statusMessage}</span>
-              </div>
-            )}
-
-            {importError && (
-              <div
-                role="alert"
-                className="nn-wobbly-input border px-3 py-2 text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--nn-secondary-soft)',
-                  borderColor: 'var(--nn-secondary-border)',
-                  color: 'var(--nn-secondary-ink)',
-                }}
-              >
-                {importError}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2.5">
-              <WobblyButton
-                tone="primary"
-                onClick={handleExport}
-                className="min-h-[44px] flex-1 px-4 py-2 text-xs"
-              >
-                <AppIcon icon={Download01Icon} size={16} />
-                <span>Export JSON</span>
-              </WobblyButton>
-
-              <WobblyButton
-                tone="neutral"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] flex-1 px-4 py-2 text-xs"
-              >
-                <AppIcon icon={Upload01Icon} size={16} />
-                <span>Import JSON</span>
-              </WobblyButton>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleFileChange}
-                aria-label="Import nom-nom JSON backup file"
-                className="hidden"
-              />
-            </div>
-
-            <WobblyButton
-              tone="secondary"
-              onClick={() => setResetConfirmOpen(true)}
-              className="min-h-[44px] w-full px-4 py-2 text-xs"
-            >
-              <AppIcon icon={RefreshIcon} size={16} />
-              <span>Reset application data</span>
-            </WobblyButton>
-          </section>
-
-          {/* PWA Install & Status */}
-          <section
-            aria-labelledby="settings-pwa-heading"
-            className="space-y-2.5 border-t pt-4"
-            style={{ borderColor: 'var(--nn-border)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AppIcon icon={SmartPhone01Icon} size={17} />
-                <h3
-                  id="settings-pwa-heading"
-                  className="font-display text-base font-semibold"
-                  style={{ color: 'var(--nn-ink)' }}
-                >
-                  Offline & Install
-                </h3>
-              </div>
-
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: isOnline
-                    ? 'var(--nn-primary-soft)'
-                    : 'var(--nn-secondary-soft)',
-                  borderColor: isOnline
-                    ? 'var(--nn-primary-border)'
-                    : 'var(--nn-secondary-border)',
-                  color: isOnline
-                    ? 'var(--nn-primary-ink)'
-                    : 'var(--nn-secondary-ink)',
-                }}
-              >
-                <AppIcon icon={isOnline ? Wifi01Icon : WifiOff01Icon} size={13} />
-                <span>{isOnline ? 'Online' : 'Offline ready'}</span>
-              </span>
-            </div>
-
-            {isInstalled ? (
-              <p className="text-xs font-medium" style={{ color: 'var(--nn-primary-ink)' }}>
-                Installed on this device and ready offline.
-              </p>
-            ) : (
-              <>
-                {canPromptInstall && (
-                  <WobblyButton
-                    tone="primary"
-                    onClick={async () => {
-                      const outcome = await onPromptInstall();
-                      if (outcome === 'accepted') {
-                        onAnnounce('nom-nom installed');
-                      }
-                    }}
-                    className="min-h-[44px] w-full px-4 py-2 text-xs"
-                  >
-                    <AppIcon icon={SmartPhone01Icon} size={16} />
-                    <span>Install nom-nom</span>
-                  </WobblyButton>
-                )}
-
-                <WobblySurface variant="neutral" className="p-3 text-xs leading-relaxed">
-                  <p className="font-semibold" style={{ color: 'var(--nn-ink)' }}>
-                    Install as an app:
-                  </p>
-                  <ul
-                    className="mt-1 list-disc space-y-1 pl-4"
-                    style={{ color: 'var(--nn-muted)' }}
-                  >
-                    <li>
-                      <strong>iPhone / iPad:</strong> Safari Share → <em>Add to Home Screen</em>.
-                    </li>
-                    <li>
-                      <strong>Android / Desktop:</strong> Browser menu → <em>Install app</em>.
-                    </li>
-                  </ul>
-                </WobblySurface>
-              </>
-            )}
-          </section>
-
-          {/* About */}
-          <section
-            aria-labelledby="settings-about-heading"
-            className="flex items-center gap-3 border-t pt-4"
-            style={{ borderColor: 'var(--nn-border)' }}
-          >
-            <img
-              src="/icons/nomnomlogo.svg"
-              alt=""
-              aria-hidden="true"
-              className="h-11 w-11 shrink-0"
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              onClick={onClose}
+              className="fixed inset-0 bg-black/25"
             />
-            <div>
-              <div className="flex items-center gap-2">
-                <h3
-                  id="settings-about-heading"
-                  className="font-display text-base font-semibold"
+
+            {/* Straight, clean normal panel (no cropped wobbly SVG wrapper) */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 18 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              style={{
+                backgroundColor: 'var(--nn-surface)',
+                borderColor: 'var(--nn-border)',
+              }}
+              className="relative z-10 flex max-h-[86vh] w-full max-w-lg flex-col rounded-t-3xl border shadow-xl sm:rounded-3xl"
+            >
+              <div
+                className="flex items-center justify-between border-b px-6 py-4"
+                style={{ borderColor: 'var(--nn-border)' }}
+              >
+                <h2
+                  id={titleId}
+                  className="font-display text-xl font-semibold"
                   style={{ color: 'var(--nn-ink)' }}
                 >
-                  nom-nom
-                </h3>
-                <span
-                  className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
-                  style={{
-                    borderColor: 'var(--nn-border)',
-                    color: 'var(--nn-muted)',
-                  }}
+                  Settings
+                </h2>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close settings"
+                  style={{ color: 'var(--nn-ink)' }}
+                  className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-black/5"
                 >
-                  v1.0.0
-                </span>
+                  <AppIcon icon={Cancel01Icon} size={20} />
+                </button>
               </div>
-              <p
-                className="flex items-center gap-1 text-xs"
-                style={{ color: 'var(--nn-muted)' }}
-              >
-                <AppIcon icon={InformationCircleIcon} size={13} />
-                <span>Saved locally on your device. No accounts needed.</span>
-              </p>
-            </div>
-          </section>
-        </div>
-      </BottomSheet>
+
+              <div className="space-y-6 overflow-y-auto px-6 py-5">
+                {/* Pastel Theme */}
+                <section aria-labelledby="settings-theme-heading" className="space-y-3">
+                  <h3
+                    id="settings-theme-heading"
+                    className="font-display text-base font-semibold"
+                    style={{ color: 'var(--nn-ink)' }}
+                  >
+                    Theme
+                  </h3>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {THEME_LIST.map((theme) => {
+                      const selected = settings.theme === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            onUpdateSettings({ theme: theme.id as ThemeId })
+                          }
+                          style={{
+                            borderColor: selected
+                              ? theme.primaryBorder
+                              : 'var(--nn-border)',
+                            backgroundColor: selected
+                              ? theme.primarySoft
+                              : 'var(--nn-bg)',
+                          }}
+                          className="flex min-h-[48px] items-center gap-2.5 rounded-2xl border-2 px-3 py-2 text-left transition-colors"
+                        >
+                          <span className="flex shrink-0 -space-x-1.5">
+                            <span
+                              className="h-5 w-5 rounded-full border border-white"
+                              style={{ backgroundColor: theme.primaryBg }}
+                            />
+                            <span
+                              className="h-5 w-5 rounded-full border border-white"
+                              style={{ backgroundColor: theme.secondaryBg }}
+                            />
+                          </span>
+                          <span
+                            className="truncate text-xs font-semibold"
+                            style={{ color: 'var(--nn-ink)' }}
+                          >
+                            {theme.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Appearance */}
+                <section
+                  aria-labelledby="settings-appearance-heading"
+                  className="space-y-3 border-t pt-5"
+                  style={{ borderColor: 'var(--nn-border)' }}
+                >
+                  <h3
+                    id="settings-appearance-heading"
+                    className="font-display text-base font-semibold"
+                    style={{ color: 'var(--nn-ink)' }}
+                  >
+                    Appearance
+                  </h3>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className="text-sm font-medium"
+                      style={{ color: 'var(--nn-ink)' }}
+                    >
+                      Spacing
+                    </span>
+                    <div
+                      className="inline-flex rounded-xl border p-1"
+                      style={{ borderColor: 'var(--nn-border)' }}
+                    >
+                      {(['comfortable', 'compact'] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={settings.density === option}
+                          onClick={() => onUpdateSettings({ density: option })}
+                          style={{
+                            backgroundColor:
+                              settings.density === option
+                                ? 'var(--nn-primary-bg)'
+                                : 'transparent',
+                            color:
+                              settings.density === option
+                                ? 'var(--nn-primary-ink)'
+                                : 'var(--nn-muted)',
+                          }}
+                          className="min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold capitalize transition-colors"
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className="text-sm font-medium"
+                      style={{ color: 'var(--nn-ink)' }}
+                    >
+                      Motion
+                    </span>
+                    <div
+                      className="inline-flex rounded-xl border p-1"
+                      style={{ borderColor: 'var(--nn-border)' }}
+                    >
+                      {(
+                        [
+                          { id: 'system', label: 'System' },
+                          { id: 'reduced', label: 'Reduced' },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={settings.motionPreference === option.id}
+                          onClick={() =>
+                            onUpdateSettings({ motionPreference: option.id })
+                          }
+                          style={{
+                            backgroundColor:
+                              settings.motionPreference === option.id
+                                ? 'var(--nn-primary-bg)'
+                                : 'transparent',
+                            color:
+                              settings.motionPreference === option.id
+                                ? 'var(--nn-primary-ink)'
+                                : 'var(--nn-muted)',
+                          }}
+                          className="min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors"
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Backups & Data */}
+                <section
+                  aria-labelledby="settings-data-heading"
+                  className="space-y-3 border-t pt-5"
+                  style={{ borderColor: 'var(--nn-border)' }}
+                >
+                  <h3
+                    id="settings-data-heading"
+                    className="font-display text-base font-semibold"
+                    style={{ color: 'var(--nn-ink)' }}
+                  >
+                    Backups & Data
+                  </h3>
+
+                  {statusMessage && (
+                    <div
+                      role="status"
+                      className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--nn-primary-soft)',
+                        borderColor: 'var(--nn-primary-border)',
+                        color: 'var(--nn-primary-ink)',
+                      }}
+                    >
+                      <AppIcon icon={Tick02Icon} size={16} />
+                      <span>{statusMessage}</span>
+                    </div>
+                  )}
+
+                  {importError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border px-3 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--nn-secondary-soft)',
+                        borderColor: 'var(--nn-secondary-border)',
+                        color: 'var(--nn-secondary-ink)',
+                      }}
+                    >
+                      {importError}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleExport}
+                      style={{
+                        backgroundColor: 'var(--nn-primary-bg)',
+                        borderColor: 'var(--nn-primary-border)',
+                        color: 'var(--nn-primary-ink)',
+                      }}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold"
+                    >
+                      <AppIcon icon={Download01Icon} size={16} />
+                      <span>Export JSON</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{
+                        backgroundColor: 'var(--nn-bg)',
+                        borderColor: 'var(--nn-border)',
+                        color: 'var(--nn-ink)',
+                      }}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold"
+                    >
+                      <AppIcon icon={Upload01Icon} size={16} />
+                      <span>Import JSON</span>
+                    </button>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={handleFileChange}
+                      aria-label="Import nom-nom JSON backup file"
+                      className="hidden"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setResetConfirmOpen(true)}
+                    style={{
+                      backgroundColor: 'var(--nn-secondary-soft)',
+                      borderColor: 'var(--nn-secondary-border)',
+                      color: 'var(--nn-secondary-ink)',
+                    }}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold"
+                  >
+                    <AppIcon icon={RefreshIcon} size={16} />
+                    <span>Reset application data</span>
+                  </button>
+                </section>
+
+                {/* Direct Install */}
+                <section
+                  aria-labelledby="settings-pwa-heading"
+                  className="space-y-3 border-t pt-5"
+                  style={{ borderColor: 'var(--nn-border)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3
+                      id="settings-pwa-heading"
+                      className="font-display text-base font-semibold"
+                      style={{ color: 'var(--nn-ink)' }}
+                    >
+                      App Install
+                    </h3>
+
+                    <span
+                      className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        borderColor: 'var(--nn-border)',
+                        color: 'var(--nn-muted)',
+                      }}
+                    >
+                      {isOnline ? 'Online' : 'Offline ready'}
+                    </span>
+                  </div>
+
+                  {isInstalled ? (
+                    <p
+                      className="text-xs font-semibold"
+                      style={{ color: 'var(--nn-primary-ink)' }}
+                    >
+                      nom-nom is installed on this device.
+                    </p>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleDirectInstall}
+                        style={{
+                          backgroundColor: 'var(--nn-primary-bg)',
+                          borderColor: 'var(--nn-primary-border)',
+                          color: 'var(--nn-primary-ink)',
+                        }}
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-semibold"
+                      >
+                        <AppIcon icon={SmartPhone01Icon} size={18} />
+                        <span>Install nom-nom</span>
+                      </button>
+
+                      {showInstallHelp && (
+                        <div
+                          className="rounded-2xl border p-3 text-xs leading-relaxed"
+                          style={{
+                            borderColor: 'var(--nn-border)',
+                            color: 'var(--nn-muted)',
+                          }}
+                        >
+                          <p>
+                            <strong>iPhone / iPad:</strong> Safari Share →{' '}
+                            <em>Add to Home Screen</em>.
+                          </p>
+                          <p className="mt-1">
+                            <strong>Android / Desktop:</strong> Browser menu →{' '}
+                            <em>Install app</em>.
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+
+                {/* About */}
+                <section
+                  aria-labelledby="settings-about-heading"
+                  className="flex items-center gap-3 border-t pt-5"
+                  style={{ borderColor: 'var(--nn-border)' }}
+                >
+                  <img
+                    src="/icons/nomnomlogo.svg"
+                    alt=""
+                    aria-hidden="true"
+                    className="h-10 w-10 shrink-0"
+                  />
+                  <div className="flex items-center gap-2">
+                    <h3
+                      id="settings-about-heading"
+                      className="font-display text-base font-semibold"
+                      style={{ color: 'var(--nn-ink)' }}
+                    >
+                      nom-nom
+                    </h3>
+                    <span
+                      className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        borderColor: 'var(--nn-border)',
+                        color: 'var(--nn-muted)',
+                      }}
+                    >
+                      v1.0.0
+                    </span>
+                  </div>
+                </section>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <ConfirmSheet
         open={Boolean(pendingImport)}

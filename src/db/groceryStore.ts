@@ -149,6 +149,13 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     });
   }
 
+  async function toggleListOrdered(listId: string, isOrdered: boolean): Promise<void> {
+    await database.lists.update(listId, {
+      isOrdered,
+      updatedAt: Date.now(),
+    });
+  }
+
   /**
    * Deletes a list and all of its items.
    * Guarantees the app always retains a valid active list.
@@ -284,6 +291,16 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     });
   }
 
+  async function setItemPurchased(
+    itemId: string,
+    isPurchased: boolean,
+  ): Promise<void> {
+    await database.items.update(itemId, {
+      isPurchased,
+      updatedAt: Date.now(),
+    });
+  }
+
   async function toggleItemPurchased(itemId: string): Promise<ShoppingItem> {
     const existing = await database.items.get(itemId);
     if (!existing) {
@@ -293,23 +310,19 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
   }
 
   async function reorderItems(listId: string, orderedIds: string[]): Promise<void> {
+    const now = Date.now();
     await database.transaction('rw', database.items, database.lists, async () => {
-      const now = Date.now();
-      for (let i = 0; i < orderedIds.length; i += 1) {
-        const id = orderedIds[i];
-        await database.items.update(id, { sortOrder: i + 1 });
-      }
+      await Promise.all(
+        orderedIds.map((id, idx) =>
+          database.items.update(id, { sortOrder: idx + 1 }),
+        ),
+      );
       await database.lists.update(listId, { updatedAt: now });
     });
   }
 
   async function deleteItem(itemId: string): Promise<void> {
-    await database.transaction('rw', database.items, database.lists, async () => {
-      const existing = await database.items.get(itemId);
-      if (!existing) return;
-      await database.items.delete(itemId);
-      await database.lists.update(existing.listId, { updatedAt: Date.now() });
-    });
+    await database.items.delete(itemId);
   }
 
   async function clearCompleted(listId: string): Promise<number> {
@@ -438,9 +451,11 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     setActiveList,
     createList,
     renameList,
+    toggleListOrdered,
     deleteList,
     addItem,
     updateItem,
+    setItemPurchased,
     toggleItemPurchased,
     reorderItems,
     deleteItem,

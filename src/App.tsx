@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { DEFAULT_SETTINGS, db } from './db/database';
 import { groceryStore } from './db/groceryStore';
-import { useDexieLiveQuery } from './db/useLiveQuery';
 import { applyThemeCssVars } from './design-system/themes';
 import { usePwaStatus } from './hooks/usePwaStatus';
+import type { AppSettings, ShoppingItem, ShoppingList } from './types/grocery';
 import { ListFormSheet } from './components/ListFormSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SidebarDrawer } from './components/SidebarDrawer';
@@ -12,7 +12,10 @@ import { ShoppingListScreen } from './screens/ShoppingListScreen';
 
 export function App() {
   const [initError, setInitError] = useState<string | null>(null);
-  const [isInitialized, setIsInitialized] = useState(false);
+  const [lists, setLists] = useState<ShoppingList[]>([]);
+  const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createListSheetOpen, setCreateListSheetOpen] = useState(false);
@@ -28,47 +31,37 @@ export function App() {
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 2200);
+    const timer = window.setTimeout(() => setToastMessage(null), 2000);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const hydrateFromDb = useCallback(async () => {
+    await groceryStore.ensureInitialized();
+    const [dbLists, dbItems, dbSettings] = await Promise.all([
+      db.lists.orderBy('createdAt').toArray(),
+      db.items.orderBy('createdAt').toArray(),
+      db.settings.get('app-settings'),
+    ]);
+    setLists(dbLists);
+    setAllItems(dbItems);
+    setSettings({ ...DEFAULT_SETTINGS, ...(dbSettings ?? {}) });
+  }, []);
+
   useEffect(() => {
     let mounted = true;
-    groceryStore
-      .ensureInitialized()
-      .then(() => {
-        if (mounted) setIsInitialized(true);
-      })
-      .catch((err) => {
-        if (mounted) {
-          setInitError(
-            err instanceof Error
-              ? `Local storage could not initialize: ${err.message}`
-              : 'Local storage could not initialize on this browser.',
-          );
-        }
-      });
+    hydrateFromDb().catch((err) => {
+      if (mounted) {
+        setInitError(
+          err instanceof Error
+            ? `Local storage could not initialize: ${err.message}`
+            : 'Local storage could not initialize on this browser.',
+        );
+      }
+    });
     return () => {
       mounted = false;
     };
-  }, []);
-
-  const listsQuery = useDexieLiveQuery(
-    () => db.lists.orderBy('createdAt').toArray(),
-    [isInitialized],
-  );
-  const itemsQuery = useDexieLiveQuery(
-    () => db.items.orderBy('createdAt').toArray(),
-    [isInitialized],
-  );
-  const settingsQuery = useDexieLiveQuery(
-    () => db.settings.get('app-settings'),
-    [isInitialized],
-  );
-
-  const lists = listsQuery.data ?? [];
-  const allItems = itemsQuery.data ?? [];
-  const settings = { ...DEFAULT_SETTINGS, ...(settingsQuery.data ?? {}) };
+  }, [hydrateFromDb]);
 
   useEffect(() => {
     applyThemeCssVars(settings.theme);
@@ -88,18 +81,131 @@ export function App() {
     );
   }, [lists, settings.activeListId]);
 
-  const dbError =
-    initError ||
-    listsQuery.error?.message ||
-    itemsQuery.error?.message ||
-    settingsQuery.error?.message ||
-    null;
+  const handleSelectList = useCallback(
+    (listId: string) => {
+      setSettings((prev) => ({ ...prev, activeListId: listId }));
+      const chosen = lists.find((l) => l.id === listId);
+      if (chosen) announce(`Switched to ${chosen.name}`);
+      void groceryStore.setActiveList(listId).catch(() => {});
+    },
+    [lists, announce],
+  );
+
+  const handleToggleListOrdered = useCallback(
+    (listId: string, isOrdered: boolean) => {
+      setLists((prev) =>
+        prev.map((l) => (l.id === listId ? { ...l, isOrdered } : l)),
+      );
+      void groceryStore.toggleListOrdered(listId, isOrdered).catch(() => {});
+    },
+    [],
+  );
+
+  const handleAddItem = useCallback(
+    async (input: { listId: string; name: string }) => {
+      const targetListId =
+        input.listId || (await groceryStore.ensureInitialized());
+      const created = await groceryStore.addItem({
+        listId: targetListId,
+        name: input.name,
+      });
+      setAllItems((prev) => {
+        if (prev.some((i) => i.id === created.id)) return prev;
+        return [...prev, created];
+      });
+      if (lists.length === 0) {
+        await hydrateFromDb();
+      }
+    },
+    [lists.length, hydrateFromDb],
+  );
+
+  const handleUpdateItem = useCallback(async (itemId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setAllItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, name: trimmed, updatedAt: Date.now() }
+          : item,
+      ),
+    );
+    await groceryStore.updateItem(itemId, { name: trimmed });
+  }, []);
+
+  const handleTogglePurchased = useCallback(
+    (itemId: string) => {
+      let nextStatus = false;
+      let itemName = '';
+      setAllItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== itemId) return item;
+          nextStatus = !item.isPurchased;
+          itemName = item.name;
+          return {
+            ...item,
+            isPurchased: nextStatus,
+            updatedAt: Date.now(),
+          };
+        }),
+      );
+      if (itemName) {
+        announce(
+          nextStatus ? `Completed ${itemName}` : `Unchecked ${itemName}`,
+        );
+      }
+      void groceryStore.setItemPurchased(itemId, nextStatus).catch(() => {});
+    },
+    [announce],
+  );
+
+  const handleReorderItems = useCallback(
+    (listId: string, orderedIds: string[]) => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, idx + 1));
+      setAllItems((prev) =>
+        prev.map((item) =>
+          item.listId === listId && orderMap.has(item.id)
+            ? { ...item, sortOrder: orderMap.get(item.id) }
+            : item,
+        ),
+      );
+      void groceryStore.reorderItems(listId, orderedIds).catch(() => {});
+    },
+    [],
+  );
+
+  const handleDeleteItem = useCallback((itemId: string) => {
+    setAllItems((prev) => prev.filter((item) => item.id !== itemId));
+    void groceryStore.deleteItem(itemId).catch(() => {});
+  }, []);
+
+  const handleClearCompleted = useCallback(
+    async (listId: string) => {
+      setAllItems((prev) =>
+        prev.filter((item) => !(item.listId === listId && item.isPurchased)),
+      );
+      const removed = await groceryStore.clearCompleted(listId);
+      announce(
+        `Cleared ${removed} completed ${removed === 1 ? 'item' : 'items'}`,
+      );
+    },
+    [announce],
+  );
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<Omit<AppSettings, 'id'>>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      void groceryStore.updateSettings(patch).catch(() => {});
+    },
+    [],
+  );
 
   return (
     <MotionConfig
       reducedMotion={settings.motionPreference === 'reduced' ? 'always' : 'user'}
     >
-      {dbError && (
+      {initError && (
         <div
           role="alert"
           style={{
@@ -109,7 +215,7 @@ export function App() {
           }}
           className="mx-auto mt-3 max-w-md rounded-2xl border px-4 py-3 text-xs font-semibold"
         >
-          {dbError}
+          {initError}
         </div>
       )}
 
@@ -120,41 +226,15 @@ export function App() {
         settings={settings}
         isOnline={pwa.isOnline}
         onOpenSidebar={() => setSidebarOpen(true)}
-        onSelectList={async (listId) => {
-          await groceryStore.setActiveList(listId);
-          const chosen = lists.find((l) => l.id === listId);
-          if (chosen) announce(`Switched to ${chosen.name}`);
-        }}
+        onSelectList={handleSelectList}
         onOpenCreateList={() => setCreateListSheetOpen(true)}
-        onAddItem={async (input) => {
-          const targetListId =
-            input.listId || (await groceryStore.ensureInitialized());
-          await groceryStore.addItem({ ...input, listId: targetListId });
-        }}
-        onUpdateItem={async (itemId, name) => {
-          await groceryStore.updateItem(itemId, { name });
-        }}
-        onTogglePurchased={async (itemId) => {
-          const updated = await groceryStore.toggleItemPurchased(itemId);
-          announce(
-            updated.isPurchased
-              ? `Completed ${updated.name}`
-              : `Unchecked ${updated.name}`,
-          );
-        }}
-        onReorderItems={async (listId, orderedIds) => {
-          await groceryStore.reorderItems(listId, orderedIds);
-        }}
-        onDeleteItem={async (itemId) => {
-          await groceryStore.deleteItem(itemId);
-          announce('Removed item');
-        }}
-        onClearCompleted={async (listId) => {
-          const removed = await groceryStore.clearCompleted(listId);
-          announce(
-            `Cleared ${removed} completed ${removed === 1 ? 'item' : 'items'}`,
-          );
-        }}
+        onToggleListOrdered={handleToggleListOrdered}
+        onAddItem={handleAddItem}
+        onUpdateItem={handleUpdateItem}
+        onTogglePurchased={handleTogglePurchased}
+        onReorderItems={handleReorderItems}
+        onDeleteItem={handleDeleteItem}
+        onClearCompleted={handleClearCompleted}
         onAnnounce={announce}
       />
 
@@ -165,27 +245,26 @@ export function App() {
         allItems={allItems}
         activeListId={activeList?.id ?? null}
         settings={settings}
-        isOnline={pwa.isOnline}
-        onSelectList={async (listId) => {
-          await groceryStore.setActiveList(listId);
-          const chosen = lists.find((l) => l.id === listId);
-          if (chosen) announce(`Switched to ${chosen.name}`);
-        }}
+        onSelectList={handleSelectList}
         onCreateList={async (name) => {
           const created = await groceryStore.createList(name);
+          setLists((prev) => [...prev, created]);
+          setSettings((prev) => ({ ...prev, activeListId: created.id }));
           announce(`Created list ${created.name}`);
         }}
         onRenameList={async (listId, name) => {
-          await groceryStore.renameList(listId, name);
+          const updated = await groceryStore.renameList(listId, name);
+          setLists((prev) =>
+            prev.map((l) => (l.id === listId ? updated : l)),
+          );
           announce(`Renamed list to ${name}`);
         }}
         onDeleteList={async (listId) => {
           await groceryStore.deleteList(listId);
+          await hydrateFromDb();
           announce('Deleted shopping list');
         }}
-        onChangeTheme={async (theme) => {
-          await groceryStore.updateSettings({ theme });
-        }}
+        onChangeTheme={(theme) => handleUpdateSettings({ theme })}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -197,13 +276,16 @@ export function App() {
         isInstalled={pwa.isInstalled}
         canPromptInstall={pwa.canPromptInstall}
         onPromptInstall={pwa.promptInstall}
-        onUpdateSettings={async (patch) => {
-          await groceryStore.updateSettings(patch);
-        }}
+        onUpdateSettings={handleUpdateSettings}
         onExportData={() => groceryStore.exportData()}
-        onImportData={(payload) => groceryStore.replaceAllData(payload)}
+        onImportData={async (payload) => {
+          const res = await groceryStore.replaceAllData(payload);
+          await hydrateFromDb();
+          return res;
+        }}
         onResetData={async () => {
           await groceryStore.resetAllData();
+          await hydrateFromDb();
         }}
         onAnnounce={announce}
       />
@@ -214,6 +296,8 @@ export function App() {
         onClose={() => setCreateListSheetOpen(false)}
         onSubmit={async (name) => {
           const created = await groceryStore.createList(name);
+          setLists((prev) => [...prev, created]);
+          setSettings((prev) => ({ ...prev, activeListId: created.id }));
           announce(`Created list ${created.name}`);
         }}
       />

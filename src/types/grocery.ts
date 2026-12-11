@@ -13,6 +13,7 @@ export type ThemeId = 'cabbage' | 'sakura' | 'lavender' | 'peach';
 export interface ShoppingList {
   id: string;
   name: string;
+  isOrdered?: boolean;
   createdAt: number;
   updatedAt: number;
 }

@@ -2,7 +2,6 @@ import React, { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cancel01Icon } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
-import { WobblyButton, WobblySurface } from '../design-system/HandDrawn';
 
 interface BottomSheetProps {
   open: boolean;
@@ -33,7 +32,7 @@ export function BottomSheet({
         'input, select, textarea, button:not([data-close-button])',
       );
       (focusable ?? panel).focus();
-    }, 30);
+    }, 25);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -65,63 +64,60 @@ export function BottomSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/25 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/25"
           />
 
           <motion.div
             ref={panelRef}
             tabIndex={-1}
-            initial={{ opacity: 0, y: 32, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-            className="relative z-10 w-full max-w-lg outline-none"
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            style={{
+              backgroundColor: 'var(--nn-surface)',
+              borderColor: 'var(--nn-border)',
+            }}
+            className="relative z-10 w-full max-w-lg rounded-t-3xl border p-5 pb-7 shadow-xl outline-none sm:rounded-3xl sm:p-6"
           >
-            <WobblySurface
-              variant="neutral"
-              shape="box"
-              strokeWidth={2.4}
-              className="p-5 pb-7 shadow-xl sm:p-6"
-            >
-              <div
-                className="mx-auto mb-3 h-1.5 w-10 rounded-full sm:hidden"
-                style={{ backgroundColor: 'var(--nn-border)' }}
-              />
+            <div
+              className="mx-auto mb-3 h-1.5 w-10 rounded-full sm:hidden"
+              style={{ backgroundColor: 'var(--nn-border)' }}
+            />
 
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div>
-                  <h2
-                    id={titleId}
-                    className="font-display text-xl font-semibold"
-                    style={{ color: 'var(--nn-ink)' }}
-                  >
-                    {title}
-                  </h2>
-                  {subtitle && (
-                    <p
-                      className="mt-0.5 text-sm"
-                      style={{ color: 'var(--nn-muted)' }}
-                    >
-                      {subtitle}
-                    </p>
-                  )}
-                </div>
-                <WobblyButton
-                  tone="neutral"
-                  shape="pill"
-                  data-close-button
-                  onClick={onClose}
-                  aria-label="Close dialog"
-                  className="h-10 w-10 shrink-0"
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2
+                  id={titleId}
+                  className="font-display text-xl font-semibold"
+                  style={{ color: 'var(--nn-ink)' }}
                 >
-                  <AppIcon icon={Cancel01Icon} size={18} />
-                </WobblyButton>
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p
+                    className="mt-0.5 text-sm"
+                    style={{ color: 'var(--nn-muted)' }}
+                  >
+                    {subtitle}
+                  </p>
+                )}
               </div>
+              <button
+                type="button"
+                data-close-button
+                onClick={onClose}
+                aria-label="Close dialog"
+                style={{ color: 'var(--nn-ink)' }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5"
+              >
+                <AppIcon icon={Cancel01Icon} size={20} />
+              </button>
+            </div>
 
-              {children}
-            </WobblySurface>
+            {children}
           </motion.div>
         </div>
       )}

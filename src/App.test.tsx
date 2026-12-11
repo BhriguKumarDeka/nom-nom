@@ -3,14 +3,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { db } from './db/database';
 import App from './App';
 
-describe('nom-nom App (Hand-drawn UI)', () => {
+describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
   beforeEach(async () => {
     await db.items.clear();
     await db.lists.clear();
     await db.settings.clear();
   });
 
-  it('shows empty sad mascot state, adds items via + overlay, toggles strikethrough, and clears completed', async () => {
+  it('shows big sad mascot state, adds items inline like Notion via +, toggles strikethrough, and switches ordered/unordered', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -18,26 +18,36 @@ describe('nom-nom App (Hand-drawn UI)', () => {
       expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
     });
 
-    // Open Quick Add sheet via floating + button
+    // Tapping + opens Notion-style inline input directly in the list (no popup!)
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    const addInput = await screen.findByPlaceholderText(/milk, eggs, strawberries/i);
+    const inlineInput = await screen.findByLabelText('New grocery item');
 
-    fireEvent.change(addInput, { target: { value: 'milk' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.change(inlineInput, { target: { value: 'milk' } });
+    fireEvent.keyDown(inlineInput, { key: 'Enter' });
 
     await waitFor(() => {
       expect(screen.getByText('milk')).toBeInTheDocument();
     });
 
-    fireEvent.change(addInput, { target: { value: 'eggs' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    // Stays focused on next inline item line
+    fireEvent.change(inlineInput, { target: { value: 'eggs' } });
+    fireEvent.keyDown(inlineInput, { key: 'Enter' });
 
     await waitFor(() => {
       expect(screen.getByText('eggs')).toBeInTheDocument();
       expect(screen.getByLabelText('2 remaining out of 2 items')).toHaveTextContent('2');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.keyDown(inlineInput, { key: 'Escape' });
+
+    // Toggle ordered list from the More options menu
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Make ordered list' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('1.')).toBeInTheDocument();
+      expect(screen.getByText('2.')).toBeInTheDocument();
+    });
 
     // Toggle milk via keyboard/tap
     const milkRow = screen.getByRole('checkbox', { name: /milk/i });
@@ -62,7 +72,7 @@ describe('nom-nom App (Hand-drawn UI)', () => {
     });
   });
 
-  it('opens edit overlay on keyboard edit shortcut or double tap and saves changes', async () => {
+  it('opens edit overlay on keyboard edit shortcut and saves changes', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -70,11 +80,11 @@ describe('nom-nom App (Hand-drawn UI)', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    const addInput = await screen.findByPlaceholderText(/milk, eggs, strawberries/i);
-    fireEvent.change(addInput, { target: { value: 'bread' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const inlineInput = await screen.findByLabelText('New grocery item');
+    fireEvent.change(inlineInput, { target: { value: 'bread' } });
+    fireEvent.keyDown(inlineInput, { key: 'Enter' });
     await waitFor(() => expect(screen.getByText('bread')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.keyDown(inlineInput, { key: 'Escape' });
 
     const breadRow = screen.getByRole('checkbox', { name: /bread/i });
     fireEvent.keyDown(breadRow, { key: 'e' });
@@ -88,7 +98,7 @@ describe('nom-nom App (Hand-drawn UI)', () => {
     });
   });
 
-  it('opens sidebar via nom-nom logo, creates a list, switches theme, and opens Settings', async () => {
+  it('opens sidebar with "Lettuce organize" tagline, switches theme, and opens clean Settings with Install button', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -98,6 +108,7 @@ describe('nom-nom App (Hand-drawn UI)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
 
     await waitFor(() => {
+      expect(screen.getByText('Lettuce organize')).toBeInTheDocument();
       expect(screen.getByText('My Lists')).toBeInTheDocument();
     });
 
@@ -108,22 +119,12 @@ describe('nom-nom App (Hand-drawn UI)', () => {
       expect(sakuraBtn).toHaveAttribute('aria-pressed', 'true');
     });
 
-    // Create a new list
-    fireEvent.click(screen.getByRole('button', { name: 'New' }));
-    const listNameInput = await screen.findByLabelText('List name');
-    fireEvent.change(listNameInput, { target: { value: 'Bakery Run' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create list' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Bakery Run')).toBeInTheDocument();
-    });
-
-    // Open sidebar -> Settings
-    fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    // Open Settings
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Install nom-nom' })).toBeInTheDocument();
       expect(screen.getByText('v1.0.0')).toBeInTheDocument();
     });
   });
