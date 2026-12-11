@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Add01Icon,
   ArrowDown01Icon,
+  Delete02Icon,
+  GithubIcon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
   Mic01Icon,
@@ -328,7 +330,7 @@ export function ShoppingListScreen({
       style={{ backgroundColor: 'var(--nn-bg)', color: 'var(--nn-ink)' }}
     >
       <div className="mx-auto max-w-md">
-        {/* Top-left clickable nom-nom mascot logo */}
+        {/* Top-left clickable nom-nom mascot logo & top-right GitHub link */}
         <header className="flex items-center justify-between">
           <button
             type="button"
@@ -343,20 +345,34 @@ export function ShoppingListScreen({
             />
           </button>
 
-          {!isOnline && (
-            <span
-              role="status"
-              style={{
-                backgroundColor: 'var(--nn-secondary-soft)',
-                borderColor: 'var(--nn-secondary-border)',
-                color: 'var(--nn-secondary-ink)',
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+          <div className="flex items-center gap-2">
+            {!isOnline && (
+              <span
+                role="status"
+                style={{
+                  backgroundColor: 'var(--nn-secondary-soft)',
+                  borderColor: 'var(--nn-secondary-border)',
+                  color: 'var(--nn-secondary-ink)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+              >
+                <AppIcon icon={WifiOff01Icon} size={14} />
+                <span>Offline</span>
+              </span>
+            )}
+
+            <a
+              href="https://github.com/BhriguKumarDeka/nom-nom"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View nom-nom on GitHub"
+              title="View on GitHub"
+              style={{ color: 'var(--nn-ink)' }}
+              className="flex h-10 w-10 items-center justify-center rounded-full opacity-75 transition-all hover:bg-black/5 hover:opacity-100"
             >
-              <AppIcon icon={WifiOff01Icon} size={14} />
-              <span>Offline</span>
-            </span>
-          )}
+              <AppIcon icon={GithubIcon} size={22} />
+            </a>
+          </div>
         </header>
 
         {/* List header row */}
@@ -385,17 +401,6 @@ export function ShoppingListScreen({
           </button>
 
           <div className="relative flex shrink-0 items-center gap-1.5" ref={moreMenuRef}>
-            {purchasedCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setClearConfirmOpen(true)}
-                style={{ color: 'var(--nn-secondary-ink)' }}
-                className="rounded-full px-2 py-1 text-xs font-semibold opacity-80 transition-opacity hover:opacity-100"
-              >
-                clear
-              </button>
-            )}
-
             {totalCount > 0 && (
               <span
                 aria-label={`${remainingCount} remaining out of ${totalCount} items`}
@@ -461,6 +466,26 @@ export function ShoppingListScreen({
                   <span>
                     {isOrdered ? 'Make unordered list' : 'Make ordered list'}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={totalCount === 0 || purchasedCount === 0}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setClearConfirmOpen(true);
+                  }}
+                  style={{
+                    color:
+                      totalCount === 0 || purchasedCount === 0
+                        ? 'var(--nn-muted)'
+                        : 'var(--nn-secondary-ink)',
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                >
+                  <AppIcon icon={Delete02Icon} size={16} />
+                  <span>Clear completed</span>
                 </button>
               </div>
             )}

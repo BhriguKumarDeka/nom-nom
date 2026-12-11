@@ -534,36 +534,45 @@ export function SettingsSheet({
                   )}
                 </section>
 
-                {/* About */}
+                {/* About & Footer */}
                 <section
                   aria-labelledby="settings-about-heading"
-                  className="flex items-center gap-3 border-t pt-5"
+                  className="space-y-4 border-t pt-5"
                   style={{ borderColor: 'var(--nn-border)' }}
                 >
-                  <img
-                    src="/icons/nomnomlogo.svg"
-                    alt=""
-                    aria-hidden="true"
-                    className="h-10 w-10 shrink-0"
-                  />
-                  <div className="flex items-center gap-2">
-                    <h3
-                      id="settings-about-heading"
-                      className="font-display text-base font-semibold"
-                      style={{ color: 'var(--nn-ink)' }}
-                    >
-                      nom-nom
-                    </h3>
-                    <span
-                      className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
-                      style={{
-                        borderColor: 'var(--nn-border)',
-                        color: 'var(--nn-muted)',
-                      }}
-                    >
-                      v1.0.0
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <img
+                      src="/icons/nomnomlogo.svg"
+                      alt=""
+                      aria-hidden="true"
+                      className="h-10 w-10 shrink-0"
+                    />
+                    <div className="flex items-center gap-2">
+                      <h3
+                        id="settings-about-heading"
+                        className="font-display text-base font-semibold"
+                        style={{ color: 'var(--nn-ink)' }}
+                      >
+                        nom-nom
+                      </h3>
+                      <span
+                        className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                        style={{
+                          borderColor: 'var(--nn-border)',
+                          color: 'var(--nn-muted)',
+                        }}
+                      >
+                        v1.0.0
+                      </span>
+                    </div>
                   </div>
+
+                  <p
+                    className="pt-1 text-center text-xs font-medium"
+                    style={{ color: 'var(--nn-muted)' }}
+                  >
+                    Designed by Bhrigu
+                  </p>
                 </section>
               </div>
             </motion.div>

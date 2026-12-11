@@ -156,6 +156,13 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     });
   }
 
+  async function toggleListPinned(listId: string, isPinned: boolean): Promise<void> {
+    await database.lists.update(listId, {
+      isPinned,
+      updatedAt: Date.now(),
+    });
+  }
+
   /**
    * Deletes a list and all of its items.
    * Guarantees the app always retains a valid active list.
@@ -452,6 +459,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     createList,
     renameList,
     toggleListOrdered,
+    toggleListPinned,
     deleteList,
     addItem,
     updateItem,

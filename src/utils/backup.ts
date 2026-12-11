@@ -93,6 +93,7 @@ export function validateImportPayload(rawInput: string | unknown): BackupValidat
       id,
       name: rawList.name.trim(),
       isOrdered: Boolean(rawList.isOrdered),
+      isPinned: Boolean(rawList.isPinned),
       createdAt: asValidTimestamp(rawList.createdAt, now),
       updatedAt: asValidTimestamp(rawList.updatedAt, now),
     });

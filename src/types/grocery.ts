@@ -14,6 +14,7 @@ export interface ShoppingList {
   id: string;
   name: string;
   isOrdered?: boolean;
+  isPinned?: boolean;
   createdAt: number;
   updatedAt: number;
 }

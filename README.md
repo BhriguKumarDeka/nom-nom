@@ -1,94 +1,105 @@
 <div align="center">
-  <img src="./public/icons/nomnomlogo.svg" alt="nom-nom mascot" width="96" height="96" />
+  <img src="./public/icons/nomnomlogo.svg" alt="nom-nom mascot" width="104" height="104" />
   <h1>nom-nom</h1>
-  <p><strong>Your little everyday shopping buddy.</strong></p>
+  <p><strong>Lettuce organize — your little everyday shopping buddy.</strong></p>
+
   <p>
-    A lightweight, mobile-first, hand-drawn grocery shopping PWA built with React, Tailwind CSS, Dexie.js, Motion, and Hugeicons.
+    <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111827" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+    <img src="https://img.shields.io/badge/Offline-PWA-9CE965?style=flat-square" alt="Offline PWA" />
+    <img src="https://img.shields.io/badge/Storage-IndexedDB-F4D5DD?style=flat-square" alt="IndexedDB via Dexie.js" />
+    <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+  </p>
+
+  <p>
+    A fast, mobile-first, hand-drawn grocery list PWA built for quick captures, playful gestures, and effortless offline shopping trips—no accounts, no clutter.
   </p>
 </div>
 
 ---
 
-> *Don't build a grocery management platform. Build the fastest, cutest way to remember what you need to buy.*
+## Highlights
 
-## Why nom-nom?
+- **Notion-Style Inline Capture** — Tap **`+`** to type straight into the list and press `Enter` to flow smoothly from one item to the next.
+- **Hand-Drawn Design System** — Wobbly organic button borders, tactile spring physics, animated voice waveforms, and alternating two-tone wobbly strikethroughs when items are checked off.
+- **Zero-Lag Optimistic Sync** — Every tap, swipe, and drag updates the UI instantaneously and persists locally to **IndexedDB** via **Dexie.js**.
+- **Ordered or Unordered Lists** — Switch any list between clean minimal lines and numbered steps (`1.`, `2.`, `3.`) from the **`•••`** menu.
+- **Star & Pin Lists** — Keep your go-to grocery lists pinned right at the top of the sidebar.
+- **Voice Input Overlay** — Speak items into a pastel listening wave overlay with an editable transcript review before adding.
+- **Offline-Ready & Installable PWA** — Bundled fonts, optimized mood illustrations, and Workbox precaching so your lists work anywhere—even in supermarket dead zones.
+- **JSON Backup & Restore** — Export your lists anytime and validate backups cleanly before importing.
 
-**nom-nom** keeps your grocery list clean, airy, and full of charm—no accounts, no cluttered fields, and no cloud setup. Open the app, add what you need in seconds, check items off with playful hand-drawn strikethroughs (even offline), and move on with your day.
+## Gesture Guide
 
-## Features
+| Gesture | Action | Keyboard Equivalent |
+|---|---|---|
+| **Tap** | Toggle wobbly strikethrough | `Enter` or `Space` |
+| **Double Tap** | Edit or delete item | `E` or `F2` |
+| **Swipe Right** | Delete item immediately | `Delete` / `Backspace` |
+| **Hold & Drag** | Reorder list items | `Alt + ArrowUp` / `Alt + ArrowDown` |
 
-- **Hand-Drawn Cute Design System**: Organic wobbly borders, tactile pastel buttons, alternating two-tone wobbly strikethrough strokes on completed items, and an animated wobbly voice waveform.
-- **Effortless Gesture-First List**:
-  - **Tap** an item to toggle its hand-drawn strikethrough.
-  - **Double tap** an item to edit or remove it.
-  - **Swipe right** on an item to delete it right away.
-  - **Hold** an item to drag and reorder your list.
-  - Full keyboard accessibility (`Enter`/`Space`, `E`/`F2`, `Delete`, `Alt + ArrowUp/ArrowDown`).
-- **Focused Minimal Canvas**: No category or quantity clutter on the list—just your items, a compact count badge (`remaining/total`) at the top-right of the list start, and thumb-friendly floating **Mic** & **`+`** buttons at the bottom-right.
-- **Logo-Triggered Sidebar**: Tap the **nom-nom** mascot logo to slide out **My Lists**, quick pastel **Theme** swatches, and **Settings**.
-- **4 Pastel Color Themes**:
-  - **Cabbage & Berry** (Fresh lime & rosy pink — default)
-  - **Sakura & Butter** (Blossom pink & warm honey)
-  - **Lavender & Mint** (Dreamy lilac & cool mint)
-  - **Peach & Sky** (Sunlit apricot & powder blue)
-- **Voice Input Overlay**: Tap the mic button to open a soft pastel listening overlay with animated hand-drawn waveforms and an editable transcript confirmation step.
-- **Offline-First & Installable PWA**: Local persistence in **IndexedDB** via **Dexie.js**, bundled fonts, optimized mood illustrations (`public/moods/`), and Workbox precaching via `vite-plugin-pwa`.
-- **JSON Backup & Restore**: Export and validate/import all lists, items, and theme preferences locally.
+## Pastel Themes
+
+Switch themes anytime from the logo sidebar or Settings:
+
+| Theme | Primary Pastel | Secondary Pastel | Vibe |
+|---|---|---|---|
+| **Cabbage & Berry** *(Default)* | `#CAFA9E` Lime | `#F4D5DD` Berry Pink | Crisp & playful |
+| **Sakura & Butter** | `#FAD9E5` Blossom | `#FCEBB6` Honey | Soft & warm |
+| **Lavender & Mint** | `#E5DCFA` Lilac | `#CEF3E2` Mint | Calm & airy |
+| **Peach & Sky** | `#FDE0CC` Apricot | `#D6ECFA` Powder Blue | Bright & sunny |
 
 ## Tech Stack
 
-- **Frontend**: React 19, TypeScript, Vite
-- **Styling & Motion**: Tailwind CSS v4, Motion (`motion/react`), CSS Custom Property Theme System
+- **Core**: React 19, TypeScript, Vite
+- **UI & Motion**: Tailwind CSS v4, Motion (`motion/react`), CSS Custom Property Theme System
 - **Icons**: `@hugeicons/react` & `@hugeicons/core-free-icons`
-- **Typography**: DM Sans & Fredoka (bundled via `@fontsource`)
-- **Local Persistence**: IndexedDB via Dexie.js
+- **Fonts**: DM Sans & Fredoka (bundled locally via `@fontsource`)
+- **Database**: IndexedDB via Dexie.js (`v2` schema with custom `sortOrder`, `isOrdered`, and `isPinned`)
 - **PWA**: `vite-plugin-pwa` (Workbox service worker & web app manifest)
 - **Testing**: Vitest, React Testing Library, `fake-indexeddb`
 
 ## Getting Started
 
 ```bash
-# Install dependencies
+# 1. Install dependencies
 pnpm install
 
-# Start development server
+# 2. Start the development server
 pnpm dev
 
-# Run unit & UI test suite
+# 3. Run the unit & UI test suite
 pnpm test
 
-# Type-check and build production PWA bundle
+# 4. Build the production PWA bundle
 pnpm build
 ```
 
-## Project Layout
+## Project Structure
 
 ```text
 nom-nom/
 ├── public/
-│   ├── icons/                   # nomnomlogo.svg + generated PWA PNG icons (180, 192, 512, maskable)
+│   ├── icons/                   # nomnomlogo.svg + white-bg PWA PNG icons (180, 192, 512, maskable)
 │   └── moods/                   # Mascot mood artwork (happy & sad)
 ├── src/
 │   ├── design-system/           # Theme tokens, Hugeicons wrapper, hand-drawn SVG components
-│   ├── components/              # InteractiveGroceryItem, SidebarDrawer, VoiceOverlay, QuickAdd & Settings sheets
-│   ├── db/                      # Dexie database schema (v2), liveQuery hook, and groceryStore
+│   ├── components/              # InteractiveGroceryItem, SidebarDrawer, VoiceOverlay, Settings & sheets
+│   ├── db/                      # Dexie schema (v2) and fast transactional groceryStore
 │   ├── hooks/                   # Voice input (Web Speech API) and PWA install/online hooks
 │   ├── screens/                 # Minimalist ShoppingListScreen
 │   ├── types/                   # TypeScript domain models
-│   ├── utils/                   # JSON backup validation
-│   ├── App.tsx                  # Root state, theme wiring, and overlays
+│   ├── utils/                   # Strict JSON backup validator
+│   ├── App.tsx                  # Optimistic state container, theme sync, and overlays
 │   └── main.tsx                 # Entry point & service worker registration
 ├── index.html
-├── vercel.json                  # SPA routing & PWA service worker headers
+├── vercel.json                  # SPA routing & PWA cache headers
 └── vite.config.ts               # Vite, Tailwind CSS, Vitest & VitePWA configuration
 ```
-
-## Deployment
-
-Configured for **Vercel** via [vercel.json](./vercel.json) with proper cache headers for `/sw.js` and `/manifest.webmanifest`.
 
 ---
 
 <div align="center">
-  <sub>Build small. Polish deeply. Happy grocery shopping!</sub>
+  <sub>Designed by Bhrigu · Built for everyday grocery runs</sub>
 </div>

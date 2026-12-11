@@ -10,7 +10,7 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     await db.settings.clear();
   });
 
-  it('shows big sad mascot state, adds items inline like Notion via +, toggles strikethrough, and switches ordered/unordered', async () => {
+  it('adds items inline, disables Clear completed when nothing is checked, and clears via three-dots menu', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -18,7 +18,22 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
       expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
     });
 
-    // Tapping + opens Notion-style inline input directly in the list (no popup!)
+    // Top-right GitHub link
+    const ghLink = screen.getByRole('link', { name: 'View nom-nom on GitHub' });
+    expect(ghLink).toHaveAttribute(
+      'href',
+      'https://github.com/BhriguKumarDeka/nom-nom',
+    );
+
+    // Clear completed inside three-dots menu is disabled when list is empty
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+    const disabledClearItem = await screen.findByRole('menuitem', {
+      name: 'Clear completed',
+    });
+    expect(disabledClearItem).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+
+    // Tapping + opens Notion-style inline input directly in the list
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     const inlineInput = await screen.findByLabelText('New grocery item');
 
@@ -29,7 +44,6 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
       expect(screen.getByText('milk')).toBeInTheDocument();
     });
 
-    // Stays focused on next inline item line
     fireEvent.change(inlineInput, { target: { value: 'eggs' } });
     fireEvent.keyDown(inlineInput, { key: 'Enter' });
 
@@ -58,8 +72,14 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
       expect(screen.getByLabelText('1 remaining out of 2 items')).toHaveTextContent('1/2');
     });
 
-    // Clear completed requires confirmation
-    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    // Clear completed inside three-dots menu is now enabled
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+    const enabledClearItem = await screen.findByRole('menuitem', {
+      name: 'Clear completed',
+    });
+    expect(enabledClearItem).toBeEnabled();
+    fireEvent.click(enabledClearItem);
+
     await waitFor(() => {
       expect(screen.getByText('Clear completed items?')).toBeInTheDocument();
     });
@@ -98,7 +118,7 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     });
   });
 
-  it('opens sidebar with "Lettuce organize" tagline, switches theme, and opens clean Settings with Install button', async () => {
+  it('pins lists in sidebar without metadata and shows Designed by Bhrigu footer in Settings', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -110,22 +130,36 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     await waitFor(() => {
       expect(screen.getByText('Lettuce organize')).toBeInTheDocument();
       expect(screen.getByText('My Lists')).toBeInTheDocument();
+      // Metadata removed from sidebar My Lists
+      expect(screen.queryByText('Empty')).not.toBeInTheDocument();
     });
 
-    // Switch pastel theme in sidebar
-    const sakuraBtn = screen.getByRole('button', { name: 'Theme: Sakura & Butter' });
-    fireEvent.click(sakuraBtn);
+    // Create a second list and pin it
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    const listNameInput = await screen.findByLabelText('List name');
+    fireEvent.change(listNameInput, { target: { value: 'Bakery Run' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create list' }));
+
     await waitFor(() => {
-      expect(sakuraBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('Bakery Run')).toBeInTheDocument();
     });
 
-    // Open Settings
+    fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
+    const pinButton = await screen.findByRole('button', { name: 'Pin Bakery Run' });
+    fireEvent.click(pinButton);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Unpin Bakery Run' }),
+      ).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Open Settings and verify footer
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Install nom-nom' })).toBeInTheDocument();
-      expect(screen.getByText('v1.0.0')).toBeInTheDocument();
+      expect(screen.getByText('Designed by Bhrigu')).toBeInTheDocument();
     });
   });
 

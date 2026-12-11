@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Add01Icon,
@@ -6,13 +6,13 @@ import {
   Delete02Icon,
   PencilEdit01Icon,
   Settings01Icon,
+  StarIcon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
 import { WobblyButton } from '../design-system/HandDrawn';
 import { THEME_LIST } from '../design-system/themes';
 import type {
   AppSettings,
-  ShoppingItem,
   ShoppingList,
   ThemeId,
 } from '../types/grocery';
@@ -23,12 +23,12 @@ interface SidebarDrawerProps {
   open: boolean;
   onClose: () => void;
   lists: ShoppingList[];
-  allItems: ShoppingItem[];
   activeListId: string | null;
   settings: AppSettings;
   onSelectList: (listId: string) => void;
   onCreateList: (name: string) => Promise<void>;
   onRenameList: (listId: string, name: string) => Promise<void>;
+  onTogglePinList: (listId: string, isPinned: boolean) => void;
   onDeleteList: (listId: string) => Promise<void>;
   onChangeTheme: (theme: ThemeId) => void;
   onOpenSettings: () => void;
@@ -38,12 +38,12 @@ export function SidebarDrawer({
   open,
   onClose,
   lists,
-  allItems,
   activeListId,
   settings,
   onSelectList,
   onCreateList,
   onRenameList,
+  onTogglePinList,
   onDeleteList,
   onChangeTheme,
   onOpenSettings,
@@ -52,6 +52,14 @@ export function SidebarDrawer({
   const [renamingList, setRenamingList] = useState<ShoppingList | null>(null);
   const [deletingList, setDeletingList] = useState<ShoppingList | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const orderedLists = useMemo(() => {
+    return [...lists].sort((a, b) => {
+      const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+      if (pinDiff !== 0) return pinDiff;
+      return a.createdAt - b.createdAt;
+    });
+  }, [lists]);
 
   useEffect(() => {
     if (!open) return;
@@ -141,7 +149,7 @@ export function SidebarDrawer({
                 </button>
               </div>
 
-              {/* My Lists section (no extra heading/tick icons) */}
+              {/* My Lists section (clean borderless rows, no metadata) */}
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="mb-3 flex items-center justify-between">
                   <h2
@@ -161,26 +169,15 @@ export function SidebarDrawer({
                   </WobblyButton>
                 </div>
 
-                <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-                  {lists.map((list) => {
-                    const items = allItems.filter((i) => i.listId === list.id);
-                    const total = items.length;
-                    const done = items.filter((i) => i.isPurchased).length;
-                    const left = total - done;
+                <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+                  {orderedLists.map((list) => {
                     const isActive = list.id === activeListId;
+                    const isPinned = Boolean(list.isPinned);
 
                     return (
                       <div
                         key={list.id}
-                        style={{
-                          borderColor: isActive
-                            ? 'var(--nn-primary-border)'
-                            : 'var(--nn-border)',
-                          backgroundColor: isActive
-                            ? 'var(--nn-primary-soft)'
-                            : 'var(--nn-bg)',
-                        }}
-                        className="nn-wobbly-input flex items-center gap-1.5 border-2 px-3 py-2 transition-colors"
+                        className="flex items-center gap-1 rounded-xl px-1.5 py-1 transition-colors hover:bg-black/[0.03]"
                       >
                         <button
                           type="button"
@@ -188,24 +185,39 @@ export function SidebarDrawer({
                             onSelectList(list.id);
                             onClose();
                           }}
-                          className="min-w-0 flex-1 text-left"
+                          className="min-h-[38px] min-w-0 flex-1 text-left"
                         >
                           <span
-                            className="block truncate text-sm font-semibold"
-                            style={{ color: 'var(--nn-ink)' }}
+                            className={`block truncate text-[15px] ${
+                              isActive ? 'font-bold' : 'font-medium'
+                            }`}
+                            style={{
+                              color: isActive
+                                ? 'var(--nn-primary-ink)'
+                                : 'var(--nn-ink)',
+                            }}
                           >
                             {list.name}
                           </span>
-                          <p
-                            className="text-[11px]"
-                            style={{ color: 'var(--nn-muted)' }}
-                          >
-                            {total === 0
-                              ? 'Empty'
-                              : left === 0
-                                ? `All ${total} done`
-                                : `${left} of ${total} left`}
-                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onTogglePinList(list.id, !isPinned)}
+                          aria-label={
+                            isPinned ? `Unpin ${list.name}` : `Pin ${list.name}`
+                          }
+                          aria-pressed={isPinned}
+                          style={{
+                            color: isPinned
+                              ? 'var(--nn-primary-ink)'
+                              : 'var(--nn-muted)',
+                          }}
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-black/5 ${
+                            isPinned ? '[&_svg]:fill-current' : 'opacity-70 hover:opacity-100'
+                          }`}
+                        >
+                          <AppIcon icon={StarIcon} size={15} />
                         </button>
 
                         <button
@@ -213,7 +225,7 @@ export function SidebarDrawer({
                           onClick={() => setRenamingList(list)}
                           aria-label={`Rename ${list.name}`}
                           style={{ color: 'var(--nn-muted)' }}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl hover:bg-black/5"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl opacity-75 transition-opacity hover:bg-black/5 hover:opacity-100"
                         >
                           <AppIcon icon={PencilEdit01Icon} size={15} />
                         </button>
@@ -223,7 +235,7 @@ export function SidebarDrawer({
                           onClick={() => setDeletingList(list)}
                           aria-label={`Delete ${list.name}`}
                           style={{ color: 'var(--nn-muted)' }}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl hover:bg-black/5"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl opacity-75 transition-opacity hover:bg-black/5 hover:opacity-100"
                         >
                           <AppIcon icon={Delete02Icon} size={15} />
                         </button>
@@ -233,7 +245,7 @@ export function SidebarDrawer({
                 </div>
               </div>
 
-              {/* Theme picker (no line above) + Settings button */}
+              {/* Theme picker + Settings */}
               <div className="mt-4 space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <span

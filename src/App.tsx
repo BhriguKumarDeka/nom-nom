@@ -101,6 +101,20 @@ export function App() {
     [],
   );
 
+  const handleToggleListPinned = useCallback(
+    (listId: string, isPinned: boolean) => {
+      setLists((prev) =>
+        prev.map((l) => (l.id === listId ? { ...l, isPinned } : l)),
+      );
+      const target = lists.find((l) => l.id === listId);
+      if (target) {
+        announce(isPinned ? `Pinned ${target.name}` : `Unpinned ${target.name}`);
+      }
+      void groceryStore.toggleListPinned(listId, isPinned).catch(() => {});
+    },
+    [lists, announce],
+  );
+
   const handleAddItem = useCallback(
     async (input: { listId: string; name: string }) => {
       const targetListId =
@@ -242,7 +256,6 @@ export function App() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         lists={lists}
-        allItems={allItems}
         activeListId={activeList?.id ?? null}
         settings={settings}
         onSelectList={handleSelectList}
@@ -259,6 +272,7 @@ export function App() {
           );
           announce(`Renamed list to ${name}`);
         }}
+        onTogglePinList={handleToggleListPinned}
         onDeleteList={async (listId) => {
           await groceryStore.deleteList(listId);
           await hydrateFromDb();
