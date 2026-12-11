@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="32" fill="#FFF9EF"/>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="#FFE49A" stroke="#493C35" stroke-width="4"/>
+  <!-- Cute peeking baguette / greens / tomato -->
+  <circle cx="86" cy="40" r="14" fill="#F28B72" stroke="#493C35" stroke-width="3.5"/>
+  <path d="M84 27C84 23 89 21 91 24C88 26 87 28 86 29" stroke="#493C35" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="45" cy="39" rx="13" ry="17" transform="rotate(-14 45 39)" fill="#B9D4AE" stroke="#493C35" stroke-width="3.5"/>
+  <path d="M44 27L47 45" stroke="#493C35" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Tote bag body -->
+  <path d="M27 50C27 46.6863 29.6863 44 33 44H95C98.3137 44 101 46.6863 101 50L96 96C95.3 101.8 90.4 106 84.5 106H43.5C37.6 106 32.7 101.8 32 96L27 50Z" fill="#FFFCF7" stroke="#493C35" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Handle -->
+  <path d="M48 44V37C48 28.7157 54.7157 22 63 22H65C73.2843 22 80 28.7157 80 37V44" stroke="#493C35" stroke-width="4" stroke-linecap="round"/>
+  <!-- Cute face -->
+  <circle cx="51" cy="70" r="3.8" fill="#493C35"/>
+  <circle cx="77" cy="70" r="3.8" fill="#493C35"/>
+  <ellipse cx="43.5" cy="76" rx="4.5" ry="2.8" fill="#F28B72" fill-opacity="0.65"/>
+  <ellipse cx="84.5" cy="76" rx="4.5" ry="2.8" fill="#F28B72" fill-opacity="0.65"/>
+  <path d="M56 76C58.5 81 69.5 81 72 76" stroke="#493C35" stroke-width="3.8" stroke-linecap="round"/>
+</svg>
