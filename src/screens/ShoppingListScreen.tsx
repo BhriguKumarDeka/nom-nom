@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Add01Icon,
   ArrowDown01Icon,
+  ArrowUpDownIcon,
   Delete02Icon,
   GithubIcon,
   LeftToRightListBulletIcon,
@@ -17,7 +18,6 @@ import { useVoiceInput } from '../hooks/useVoiceInput';
 import type { AppSettings, ShoppingItem, ShoppingList } from '../types/grocery';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { InteractiveGroceryItem } from '../components/InteractiveGroceryItem';
-import { ItemEditSheet } from '../components/ItemEditSheet';
 import { ListSwitcherSheet } from '../components/ListSwitcherSheet';
 import { VoiceOverlay } from '../components/VoiceOverlay';
 
@@ -63,21 +63,17 @@ export function ShoppingListScreen({
   const [inlineDraft, setInlineDraft] = useState('');
   const inlineInputRef = useRef<HTMLInputElement>(null);
 
+  // Inline hold-to-rename item id & 3-dots reorder mode
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
-
-  // Hold-to-reorder state
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [draftOrder, setDraftOrder] = useState<ShoppingItem[] | null>(null);
-  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
-  const draftOrderRef = useRef<ShoppingItem[] | null>(null);
-  const draggingIdRef = useRef<string | null>(null);
 
   const lastAddRef = useRef<{ text: string; time: number }>({
     text: '',
@@ -97,19 +93,17 @@ export function ShoppingListScreen({
       );
   }, [activeList, allItems]);
 
-  const displayedItems = draftOrder ?? sortedItems;
-
   const strikeIndexMap = useMemo(() => {
     const map = new Map<string, number>();
     let count = 0;
-    for (const item of displayedItems) {
+    for (const item of sortedItems) {
       if (item.isPurchased) {
         map.set(item.id, count);
         count += 1;
       }
     }
     return map;
-  }, [displayedItems]);
+  }, [sortedItems]);
 
   const totalCount = sortedItems.length;
   const purchasedCount = sortedItems.filter((i) => i.isPurchased).length;
@@ -119,11 +113,15 @@ export function ShoppingListScreen({
   const isCompact = settings.density === 'compact';
 
   useEffect(() => {
-    if (!draggingId) {
-      setDraftOrder(null);
-      draftOrderRef.current = null;
+    if (totalCount < 2 && isReordering) {
+      setIsReordering(false);
     }
-  }, [sortedItems, draggingId]);
+  }, [totalCount, isReordering]);
+
+  useEffect(() => {
+    setIsReordering(false);
+    setEditingItemId(null);
+  }, [activeList?.id]);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -140,85 +138,15 @@ export function ShoppingListScreen({
   }, [moreMenuOpen]);
 
   const focusInlineInput = useCallback(() => {
+    setEditingItemId(null);
+    setIsReordering(false);
     setIsInlineAdding(true);
     window.requestAnimationFrame(() => {
       inlineInputRef.current?.focus();
     });
   }, []);
 
-  const registerRowRef = useCallback(
-    (itemId: string, el: HTMLLIElement | null) => {
-      if (el) {
-        rowRefs.current.set(itemId, el);
-      } else {
-        rowRefs.current.delete(itemId);
-      }
-    },
-    [],
-  );
-
-  const handleStartReorder = useCallback(
-    (itemId: string) => {
-      draggingIdRef.current = itemId;
-      setDraggingId(itemId);
-      const snapshot = [...sortedItems];
-      draftOrderRef.current = snapshot;
-      setDraftOrder(snapshot);
-    },
-    [sortedItems],
-  );
-
-  const handleMoveReorder = useCallback((clientY: number) => {
-    const activeId = draggingIdRef.current;
-    const current = draftOrderRef.current;
-    if (!activeId || !current) return;
-
-    const currentIndex = current.findIndex((i) => i.id === activeId);
-    if (currentIndex === -1) return;
-
-    let targetIndex = currentIndex;
-    for (let idx = 0; idx < current.length; idx += 1) {
-      const candidate = current[idx];
-      if (candidate.id === activeId) continue;
-      const el = rowRefs.current.get(candidate.id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      const midY = rect.top + rect.height / 2;
-      if (idx < currentIndex && clientY < midY) {
-        targetIndex = idx;
-        break;
-      }
-      if (idx > currentIndex && clientY > midY) {
-        targetIndex = idx;
-      }
-    }
-
-    if (targetIndex !== currentIndex) {
-      const next = [...current];
-      const [moved] = next.splice(currentIndex, 1);
-      next.splice(targetIndex, 0, moved);
-      draftOrderRef.current = next;
-      setDraftOrder(next);
-    }
-  }, []);
-
-  const handleEndReorder = useCallback(() => {
-    const finalOrder = draftOrderRef.current;
-    draggingIdRef.current = null;
-    setDraggingId(null);
-
-    if (activeList && finalOrder) {
-      onReorderItems(
-        activeList.id,
-        finalOrder.map((i) => i.id),
-      );
-      onAnnounce('Updated item order');
-    }
-    draftOrderRef.current = null;
-    setDraftOrder(null);
-  }, [activeList, onReorderItems, onAnnounce]);
-
-  const handleMoveKeyboard = useCallback(
+  const handleMoveItem = useCallback(
     (itemId: string, direction: -1 | 1) => {
       if (!activeList) return;
       const idx = sortedItems.findIndex((i) => i.id === itemId);
@@ -278,7 +206,6 @@ export function ShoppingListScreen({
   };
 
   const handleInlineBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
-    // Keep focus active if user tapped the floating + button
     const nextTarget = e.relatedTarget as HTMLElement | null;
     if (nextTarget?.dataset.quickAddTrigger === 'true') {
       return;
@@ -401,21 +328,36 @@ export function ShoppingListScreen({
           </button>
 
           <div className="relative flex shrink-0 items-center gap-1.5" ref={moreMenuRef}>
-            {totalCount > 0 && (
-              <span
-                aria-label={`${remainingCount} remaining out of ${totalCount} items`}
-                title={`${remainingCount} left · ${totalCount} total`}
+            {isReordering ? (
+              <button
+                type="button"
+                onClick={() => setIsReordering(false)}
                 style={{
-                  backgroundColor: 'var(--nn-primary-soft)',
+                  backgroundColor: 'var(--nn-primary-bg)',
                   borderColor: 'var(--nn-primary-border)',
                   color: 'var(--nn-primary-ink)',
                 }}
-                className="nn-wobbly-input inline-flex min-w-[30px] items-center justify-center border px-2.5 py-0.5 text-xs font-bold tabular-nums"
+                className="nn-wobbly-input border px-3 py-1 text-xs font-semibold"
               >
-                {purchasedCount > 0
-                  ? `${remainingCount}/${totalCount}`
-                  : totalCount}
-              </span>
+                Done reordering
+              </button>
+            ) : (
+              totalCount > 0 && (
+                <span
+                  aria-label={`${remainingCount} remaining out of ${totalCount} items`}
+                  title={`${remainingCount} left · ${totalCount} total`}
+                  style={{
+                    backgroundColor: 'var(--nn-primary-soft)',
+                    borderColor: 'var(--nn-primary-border)',
+                    color: 'var(--nn-primary-ink)',
+                  }}
+                  className="nn-wobbly-input inline-flex min-w-[30px] items-center justify-center border px-2.5 py-0.5 text-xs font-bold tabular-nums"
+                >
+                  {purchasedCount > 0
+                    ? `${remainingCount}/${totalCount}`
+                    : totalCount}
+                </span>
+              )
             )}
 
             {activeList && (
@@ -440,6 +382,23 @@ export function ShoppingListScreen({
                 }}
                 className="nn-wobbly-input absolute top-10 right-0 z-30 w-52 border p-1.5 shadow-lg"
               >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={totalCount < 2}
+                  onClick={() => {
+                    setEditingItemId(null);
+                    setIsInlineAdding(false);
+                    setIsReordering((prev) => !prev);
+                    setMoreMenuOpen(false);
+                  }}
+                  style={{ color: 'var(--nn-ink)' }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                >
+                  <AppIcon icon={ArrowUpDownIcon} size={16} />
+                  <span>{isReordering ? 'Done reordering' : 'Reorder items'}</span>
+                </button>
+
                 <button
                   type="button"
                   role="menuitem"
@@ -524,27 +483,38 @@ export function ShoppingListScreen({
           ) : (
             <>
               <ul aria-label="Grocery items" className="space-y-0.5">
-                {displayedItems.map((item, idx) => (
+                {sortedItems.map((item, idx) => (
                   <InteractiveGroceryItem
                     key={item.id}
                     item={item}
                     index={idx}
+                    totalCount={totalCount}
                     orderNumber={isOrdered ? idx + 1 : undefined}
                     strikeColorIndex={strikeIndexMap.get(item.id) ?? 0}
                     isCompact={isCompact}
-                    isDraggingThis={draggingId === item.id}
+                    isReordering={isReordering}
+                    isEditing={editingItemId === item.id}
                     onToggle={onTogglePurchased}
-                    onEdit={setEditingItem}
-                    onDelete={onDeleteItem}
-                    onStartReorder={(id) => handleStartReorder(id)}
-                    onMoveReorder={handleMoveReorder}
-                    onEndReorder={handleEndReorder}
-                    onMoveKeyboard={handleMoveKeyboard}
-                    registerRowRef={registerRowRef}
+                    onStartEdit={(id) => {
+                      setIsInlineAdding(false);
+                      setEditingItemId(id);
+                    }}
+                    onCommitEdit={async (id, nextName) => {
+                      setEditingItemId(null);
+                      await onUpdateItem(id, nextName);
+                      onAnnounce(`Renamed to ${nextName}`);
+                    }}
+                    onCancelEdit={() => setEditingItemId(null)}
+                    onDelete={(id) => {
+                      setEditingItemId(null);
+                      onDeleteItem(id);
+                      onAnnounce('Item deleted');
+                    }}
+                    onMoveItem={handleMoveItem}
                   />
                 ))}
 
-                {/* Notion-style inline typing line */}
+                {/* Bare Notion-style inline typing line (no box or focus ring) */}
                 {isInlineAdding && (
                   <li
                     className={`flex items-center gap-2.5 px-2 ${
@@ -559,7 +529,7 @@ export function ShoppingListScreen({
                           isCompact ? 'text-[15px]' : 'text-[17px]'
                         }`}
                       >
-                        {displayedItems.length + 1}.
+                        {sortedItems.length + 1}.
                       </span>
                     )}
                     <input
@@ -570,10 +540,10 @@ export function ShoppingListScreen({
                       onKeyDown={handleInlineKeyDown}
                       onBlur={handleInlineBlur}
                       aria-label="New grocery item"
-                      placeholder="Type an item and press Enter…"
+                      placeholder="Add item…"
                       autoComplete="off"
                       style={{ color: 'var(--nn-ink)' }}
-                      className={`w-full border-0 bg-transparent font-medium leading-snug tracking-[-0.01em] placeholder:opacity-40 focus:outline-none ${
+                      className={`nn-inline-bare w-full bg-transparent font-medium leading-snug tracking-[-0.01em] placeholder:opacity-40 ${
                         isCompact ? 'text-[18px]' : 'text-[21px]'
                       }`}
                     />
@@ -581,7 +551,7 @@ export function ShoppingListScreen({
                 )}
               </ul>
 
-              {allCompleted && !isInlineAdding && (
+              {allCompleted && !isInlineAdding && !isReordering && (
                 <WobblySurface
                   variant="soft-primary"
                   shape="box"
@@ -668,19 +638,6 @@ export function ShoppingListScreen({
         onSwitchToText={() => {
           handleDiscardVoice();
           focusInlineInput();
-        }}
-      />
-
-      <ItemEditSheet
-        item={editingItem}
-        onClose={() => setEditingItem(null)}
-        onSave={async (id, name) => {
-          await onUpdateItem(id, name);
-          onAnnounce(`Updated ${name}`);
-        }}
-        onDelete={async (id) => {
-          onDeleteItem(id);
-          onAnnounce('Item deleted');
         }}
       />
 

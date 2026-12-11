@@ -3,14 +3,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { db } from './db/database';
 import App from './App';
 
-describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
+describe('nom-nom App (Hand-drawn UI, inline rename, & menu reorder)', () => {
   beforeEach(async () => {
     await db.items.clear();
     await db.lists.clear();
     await db.settings.clear();
   });
 
-  it('adds items inline, disables Clear completed when nothing is checked, and clears via three-dots menu', async () => {
+  it('adds items inline, reorders via 3-dots menu, disables Clear when unpurchased, and clears via menu', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -33,26 +33,34 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     expect(disabledClearItem).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'List options' }));
 
-    // Tapping + opens Notion-style inline input directly in the list
+    // Tapping + opens bare Notion-style inline input directly in the list
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     const inlineInput = await screen.findByLabelText('New grocery item');
 
     fireEvent.change(inlineInput, { target: { value: 'milk' } });
     fireEvent.keyDown(inlineInput, { key: 'Enter' });
-
-    await waitFor(() => {
-      expect(screen.getByText('milk')).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText('milk')).toBeInTheDocument());
 
     fireEvent.change(inlineInput, { target: { value: 'eggs' } });
     fireEvent.keyDown(inlineInput, { key: 'Enter' });
-
-    await waitFor(() => {
-      expect(screen.getByText('eggs')).toBeInTheDocument();
-      expect(screen.getByLabelText('2 remaining out of 2 items')).toHaveTextContent('2');
-    });
+    await waitFor(() => expect(screen.getByText('eggs')).toBeInTheDocument());
 
     fireEvent.keyDown(inlineInput, { key: 'Escape' });
+
+    // Reorder items via three-dots menu
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reorder items' }));
+
+    const moveEggsUp = await screen.findByRole('button', { name: 'Move eggs up' });
+    fireEvent.click(moveEggsUp);
+
+    await waitFor(() => {
+      const listItems = screen.getAllByRole('listitem');
+      expect(listItems[0]).toHaveTextContent('eggs');
+      expect(listItems[1]).toHaveTextContent('milk');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done reordering' }));
 
     // Toggle ordered list from the More options menu
     fireEvent.click(screen.getByRole('button', { name: 'List options' }));
@@ -92,7 +100,7 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     });
   });
 
-  it('opens edit overlay on keyboard edit shortcut and saves changes', async () => {
+  it('renames items inline without any popup modal', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -109,9 +117,11 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     const breadRow = screen.getByRole('checkbox', { name: /bread/i });
     fireEvent.keyDown(breadRow, { key: 'e' });
 
-    const editInput = await screen.findByLabelText('Item name');
-    fireEvent.change(editInput, { target: { value: 'sourdough bread' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // No dialog opens — inline rename input appears right in the row
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const renameInput = await screen.findByLabelText('Rename bread');
+    fireEvent.change(renameInput, { target: { value: 'sourdough bread' } });
+    fireEvent.keyDown(renameInput, { key: 'Enter' });
 
     await waitFor(() => {
       expect(screen.getByText('sourdough bread')).toBeInTheDocument();
@@ -130,7 +140,6 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
     await waitFor(() => {
       expect(screen.getByText('Lettuce organize')).toBeInTheDocument();
       expect(screen.getByText('My Lists')).toBeInTheDocument();
-      // Metadata removed from sidebar My Lists
       expect(screen.queryByText('Empty')).not.toBeInTheDocument();
     });
 
@@ -154,11 +163,14 @@ describe('nom-nom App (Hand-drawn UI & Notion-style inline add)', () => {
       ).toHaveAttribute('aria-pressed', 'true');
     });
 
-    // Open Settings and verify footer
+    // Open Settings and verify footer & check updates button
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Check for app updates' }),
+      ).toBeInTheDocument();
       expect(screen.getByText('Designed by Bhrigu')).toBeInTheDocument();
     });
   });

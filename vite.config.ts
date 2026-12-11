@@ -8,9 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: [
-        'favicon.svg',
         'icons/nomnomlogo.svg',
         'icons/icon-192.png',
         'icons/icon-512.png',
@@ -23,7 +22,7 @@ export default defineConfig({
         name: 'nom-nom — Everyday Shopping Buddy',
         short_name: 'nom-nom',
         description:
-          'Your little everyday shopping buddy. The fastest, cutest way to remember what you need to buy.',
+          'Lettuce organize — your little everyday shopping buddy. Fast, cute, offline-first grocery lists.',
         theme_color: '#FFFFFF',
         background_color: '#FFFFFF',
         display: 'standalone',
@@ -58,12 +57,12 @@ export default defineConfig({
           '**/node_modules/**/*',
           'sw.js',
           'workbox-*.js',
+          'icons/nomnom-icon.png',
           'moods/nomnom-happy.png',
           'moods/nomnom-sad.png',
         ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
         navigateFallback: '/index.html',
       },
       devOptions: {

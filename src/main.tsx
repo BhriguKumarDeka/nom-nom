@@ -1,17 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
+import { initPwaUpdater } from './hooks/usePwaUpdate';
 import App from './App';
 import './index.css';
 
-if ('serviceWorker' in navigator) {
-  registerSW({
-    immediate: true,
-    onOfflineReady() {
-      // App shell cached and ready for offline grocery trips
-    },
-  });
-}
+initPwaUpdater();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

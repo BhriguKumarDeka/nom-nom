@@ -35,9 +35,9 @@
 | Gesture | Action | Keyboard Equivalent |
 |---|---|---|
 | **Tap** | Toggle wobbly strikethrough | `Enter` or `Space` |
-| **Double Tap** | Edit or delete item | `E` or `F2` |
+| **Hold** | Inline rename item in place | `E` or `F2` |
 | **Swipe Right** | Delete item immediately | `Delete` / `Backspace` |
-| **Hold & Drag** | Reorder list items | `Alt + ArrowUp` / `Alt + ArrowDown` |
+| **`•••` → Reorder** | Move items up or down | `Alt + ArrowUp` / `Alt + ArrowDown` |
 
 ## Pastel Themes
 

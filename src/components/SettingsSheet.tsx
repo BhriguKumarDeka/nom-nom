@@ -25,6 +25,11 @@ interface SettingsSheetProps {
   isOnline: boolean;
   isInstalled: boolean;
   canPromptInstall: boolean;
+  needRefresh: boolean;
+  isCheckingUpdate: boolean;
+  updateStatusMessage: string | null;
+  onCheckForUpdates: () => Promise<void>;
+  onApplyUpdate: () => Promise<void>;
   onPromptInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => void;
   onExportData: () => Promise<NomNomExportPayload>;
@@ -43,6 +48,11 @@ export function SettingsSheet({
   isOnline,
   isInstalled,
   canPromptInstall,
+  needRefresh,
+  isCheckingUpdate,
+  updateStatusMessage,
+  onCheckForUpdates,
+  onApplyUpdate,
   onPromptInstall,
   onUpdateSettings,
   onExportData,
@@ -531,6 +541,51 @@ export function SettingsSheet({
                         </div>
                       )}
                     </>
+                  )}
+
+                  {needRefresh ? (
+                    <button
+                      type="button"
+                      onClick={onApplyUpdate}
+                      style={{
+                        backgroundColor: 'var(--nn-secondary-bg)',
+                        borderColor: 'var(--nn-secondary-border)',
+                        color: 'var(--nn-secondary-ink)',
+                      }}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold"
+                    >
+                      <AppIcon icon={RefreshIcon} size={16} />
+                      <span>Update available — tap to reinstall & reload</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onCheckForUpdates}
+                      disabled={isCheckingUpdate}
+                      style={{
+                        backgroundColor: 'var(--nn-bg)',
+                        borderColor: 'var(--nn-border)',
+                        color: 'var(--nn-ink)',
+                      }}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                    >
+                      <AppIcon icon={RefreshIcon} size={15} />
+                      <span>
+                        {isCheckingUpdate
+                          ? 'Checking for updates…'
+                          : 'Check for app updates'}
+                      </span>
+                    </button>
+                  )}
+
+                  {updateStatusMessage && (
+                    <p
+                      role="status"
+                      className="text-center text-xs font-medium"
+                      style={{ color: 'var(--nn-muted)' }}
+                    >
+                      {updateStatusMessage}
+                    </p>
                   )}
                 </section>
 

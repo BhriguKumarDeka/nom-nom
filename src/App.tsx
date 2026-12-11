@@ -4,7 +4,9 @@ import { DEFAULT_SETTINGS, db } from './db/database';
 import { groceryStore } from './db/groceryStore';
 import { applyThemeCssVars } from './design-system/themes';
 import { usePwaStatus } from './hooks/usePwaStatus';
+import { usePwaUpdate } from './hooks/usePwaUpdate';
 import type { AppSettings, ShoppingItem, ShoppingList } from './types/grocery';
+import { WobblyButton } from './design-system/HandDrawn';
 import { ListFormSheet } from './components/ListFormSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SidebarDrawer } from './components/SidebarDrawer';
@@ -23,6 +25,7 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const pwa = usePwaStatus();
+  const pwaUpdate = usePwaUpdate();
 
   const announce = useCallback((message: string) => {
     setAnnouncement(message);
@@ -233,6 +236,52 @@ export function App() {
         </div>
       )}
 
+      {/* PWA Update Notification Banner */}
+      {pwaUpdate.needRefresh && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-0 top-3 z-50 mx-auto max-w-md px-4"
+        >
+          <div
+            style={{
+              backgroundColor: 'var(--nn-surface)',
+              borderColor: 'var(--nn-primary-border)',
+            }}
+            className="nn-wobbly-input flex items-center justify-between gap-3 border-2 px-4 py-2.5 shadow-lg"
+          >
+            <div className="min-w-0">
+              <p
+                className="text-xs font-bold"
+                style={{ color: 'var(--nn-ink)' }}
+              >
+                New nom-nom update ready!
+              </p>
+              <p className="text-[11px]" style={{ color: 'var(--nn-muted)' }}>
+                Tap update to load the latest version.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={pwaUpdate.dismissUpdate}
+                style={{ color: 'var(--nn-muted)' }}
+                className="px-2 py-1 text-xs font-semibold"
+              >
+                Later
+              </button>
+              <WobblyButton
+                tone="primary"
+                onClick={pwaUpdate.applyUpdate}
+                className="min-h-[34px] px-3 py-1 text-xs"
+              >
+                Update
+              </WobblyButton>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ShoppingListScreen
         activeList={activeList}
         lists={lists}
@@ -289,6 +338,11 @@ export function App() {
         isOnline={pwa.isOnline}
         isInstalled={pwa.isInstalled}
         canPromptInstall={pwa.canPromptInstall}
+        needRefresh={pwaUpdate.needRefresh}
+        isCheckingUpdate={pwaUpdate.isChecking}
+        updateStatusMessage={pwaUpdate.updateStatusMessage}
+        onCheckForUpdates={pwaUpdate.checkForUpdates}
+        onApplyUpdate={pwaUpdate.applyUpdate}
         onPromptInstall={pwa.promptInstall}
         onUpdateSettings={handleUpdateSettings}
         onExportData={() => groceryStore.exportData()}

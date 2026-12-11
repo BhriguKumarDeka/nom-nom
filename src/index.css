@@ -54,6 +54,15 @@ body {
   border-radius: 18px 22px 19px 21px / 20px 18px 22px 19px;
 }
 
+/* Bare Notion-style inline text inputs without any box or focus outline */
+.nn-inline-bare,
+.nn-inline-bare:focus,
+.nn-inline-bare:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
 /* Accessible focus ring across keyboard navigation */
 *:focus-visible {
   outline: 2.5px solid var(--nn-ink);
