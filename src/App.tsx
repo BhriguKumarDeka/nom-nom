@@ -23,6 +23,7 @@ export function App() {
   const [createListSheetOpen, setCreateListSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [deletedUndo, setDeletedUndo] = useState<ShoppingItem | null>(null);
 
   const pwa = usePwaStatus();
   const pwaUpdate = usePwaUpdate();
@@ -37,6 +38,12 @@ export function App() {
     const timer = window.setTimeout(() => setToastMessage(null), 2000);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  useEffect(() => {
+    if (!deletedUndo) return;
+    const timer = window.setTimeout(() => setDeletedUndo(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [deletedUndo]);
 
   const hydrateFromDb = useCallback(async () => {
     await groceryStore.ensureInitialized();
@@ -192,10 +199,31 @@ export function App() {
     [],
   );
 
-  const handleDeleteItem = useCallback((itemId: string) => {
-    setAllItems((prev) => prev.filter((item) => item.id !== itemId));
-    void groceryStore.deleteItem(itemId).catch(() => {});
-  }, []);
+  const handleDeleteItem = useCallback(
+    (itemId: string) => {
+      const target = allItems.find((item) => item.id === itemId);
+      setAllItems((prev) => prev.filter((item) => item.id !== itemId));
+      if (target) {
+        setToastMessage(null);
+        setDeletedUndo(target);
+        setAnnouncement(`Deleted ${target.name}`);
+      }
+      void groceryStore.deleteItem(itemId).catch(() => {});
+    },
+    [allItems],
+  );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedUndo) return;
+    const restored = deletedUndo;
+    setDeletedUndo(null);
+    setAllItems((prev) => {
+      if (prev.some((i) => i.id === restored.id)) return prev;
+      return [...prev, restored];
+    });
+    announce(`Restored ${restored.name}`);
+    void groceryStore.restoreItem(restored).catch(() => {});
+  }, [deletedUndo, announce]);
 
   const handleClearCompleted = useCallback(
     async (listId: string) => {
@@ -375,22 +403,47 @@ export function App() {
         {announcement}
       </div>
 
-      {/* Subtle bottom-left toast */}
-      {toastMessage && (
+      {/* Undo toast on item deletion */}
+      {deletedUndo ? (
         <div
-          aria-hidden="true"
-          className="pointer-events-none fixed bottom-6 left-5 z-40 sm:left-8"
+          role="status"
+          className="fixed bottom-6 left-5 z-40 sm:left-8"
         >
           <div
             style={{
               backgroundColor: 'var(--nn-ink)',
               color: 'var(--nn-bg)',
             }}
-            className="nn-wobbly-input px-3.5 py-2 text-xs font-semibold shadow-md"
+            className="nn-wobbly-input flex items-center gap-3 px-4 py-2 text-xs font-semibold shadow-lg"
           >
-            {toastMessage}
+            <span>Deleted {deletedUndo.name}</span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              style={{ color: 'var(--nn-primary-bg)' }}
+              className="rounded-lg px-1.5 py-0.5 font-bold underline underline-offset-2"
+            >
+              Undo
+            </button>
           </div>
         </div>
+      ) : (
+        toastMessage && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed bottom-6 left-5 z-40 sm:left-8"
+          >
+            <div
+              style={{
+                backgroundColor: 'var(--nn-ink)',
+                color: 'var(--nn-bg)',
+              }}
+              className="nn-wobbly-input px-3.5 py-2 text-xs font-semibold shadow-md"
+            >
+              {toastMessage}
+            </div>
+          </div>
+        )
       )}
     </MotionConfig>
   );

@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/dm-sans':
-        specifier: ^5.2.5
-        version: 5.3.1
       '@fontsource/fredoka':
         specifier: ^5.2.5
         version: 5.3.1
@@ -795,9 +792,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@fontsource/dm-sans@5.3.1':
-    resolution: {integrity: sha512-qe5M3z4+aqz7XsfqUCCNnLDnjb1K/NbejQMdgtEECgT2skQLzFpStZrJFPkNRUoNhZaejt6xba57uA+FRyEzJg==}
 
   '@fontsource/fredoka@5.3.1':
     resolution: {integrity: sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==}
@@ -3577,8 +3571,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.25.12':
     optional: true
-
-  '@fontsource/dm-sans@5.3.1': {}
 
   '@fontsource/fredoka@5.3.1': {}
 

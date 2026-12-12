@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./public/icons/nomnomlogo.svg" alt="nom-nom mascot" width="104" height="104" />
+  <img src="./public/icons/nomnom-logo.png" alt="nom-nom mascot" width="104" height="104" />
   <h1>nom-nom</h1>
   <p><strong>Lettuce organize — your little everyday shopping buddy.</strong></p>
 
@@ -55,7 +55,7 @@ Switch themes anytime from the logo sidebar or Settings:
 - **Core**: React 19, TypeScript, Vite
 - **UI & Motion**: Tailwind CSS v4, Motion (`motion/react`), CSS Custom Property Theme System
 - **Icons**: `@hugeicons/react` & `@hugeicons/core-free-icons`
-- **Fonts**: DM Sans & Fredoka (bundled locally via `@fontsource`)
+- **Fonts**: Fredoka (Google Fonts + bundled locally via `@fontsource/fredoka`)
 - **Database**: IndexedDB via Dexie.js (`v2` schema with custom `sortOrder`, `isOrdered`, and `isPinned`)
 - **PWA**: `vite-plugin-pwa` (Workbox service worker & web app manifest)
 - **Testing**: Vitest, React Testing Library, `fake-indexeddb`
@@ -81,7 +81,7 @@ pnpm build
 ```text
 nom-nom/
 ├── public/
-│   ├── icons/                   # nomnomlogo.svg + white-bg PWA PNG icons (180, 192, 512, maskable)
+│   ├── icons/                   # nomnom-logo.png, nomnom-icon.png + PWA PNG icons (180, 192, 512, maskable)
 │   └── moods/                   # Mascot mood artwork (happy & sad)
 ├── src/
 │   ├── design-system/           # Theme tokens, Hugeicons wrapper, hand-drawn SVG components

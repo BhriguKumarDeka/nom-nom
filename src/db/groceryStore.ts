@@ -332,6 +332,10 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     await database.items.delete(itemId);
   }
 
+  async function restoreItem(item: ShoppingItem): Promise<void> {
+    await database.items.put(item);
+  }
+
   async function clearCompleted(listId: string): Promise<number> {
     return database.transaction('rw', database.items, database.lists, async () => {
       const listItems = await database.items
@@ -467,6 +471,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     toggleItemPurchased,
     reorderItems,
     deleteItem,
+    restoreItem,
     clearCompleted,
     exportData,
     replaceAllData,

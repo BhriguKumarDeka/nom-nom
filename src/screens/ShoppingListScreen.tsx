@@ -13,7 +13,7 @@ import {
   WifiOff01Icon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
-import { WobblyButton, WobblySurface } from '../design-system/HandDrawn';
+import { WobblyButton } from '../design-system/HandDrawn';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import type { AppSettings, ShoppingItem, ShoppingList } from '../types/grocery';
 import { ConfirmSheet } from '../components/ConfirmSheet';
@@ -257,22 +257,31 @@ export function ShoppingListScreen({
       style={{ backgroundColor: 'var(--nn-bg)', color: 'var(--nn-ink)' }}
     >
       <div className="mx-auto max-w-md">
-        {/* Top-left clickable nom-nom mascot logo & top-right GitHub link */}
-        <header className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            aria-label="Open lists and settings menu"
-            className="group -ml-1.5 flex items-center gap-2 rounded-2xl p-1.5 transition-transform active:scale-95"
-          >
-            <img
-              src="/icons/nomnomlogo.svg"
-              alt="nom-nom"
-              className="h-14 w-14 transition-transform group-hover:rotate-[-4deg] group-hover:scale-105"
-            />
-          </button>
+        {/* Top header: clickable nom-nom logo left, "nom nom" center, GitHub link right */}
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div className="flex items-center justify-start">
+            <button
+              type="button"
+              onClick={onOpenSidebar}
+              aria-label="Open lists and settings menu"
+              className="group -ml-1.5 flex items-center rounded-2xl p-1.5 transition-transform active:scale-95"
+            >
+              <img
+                src="/icons/nomnom-logo.png"
+                alt="nom-nom"
+                className="h-12 w-12 object-contain transition-transform group-hover:rotate-[-4deg] group-hover:scale-105"
+              />
+            </button>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <span
+            className="font-display text-xl font-bold tracking-tight"
+            style={{ color: 'var(--nn-ink)' }}
+          >
+            nom nom
+          </span>
+
+          <div className="flex items-center justify-end gap-1.5">
             {!isOnline && (
               <span
                 role="status"
@@ -281,9 +290,9 @@ export function ShoppingListScreen({
                   borderColor: 'var(--nn-secondary-border)',
                   color: 'var(--nn-secondary-ink)',
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
               >
-                <AppIcon icon={WifiOff01Icon} size={14} />
+                <AppIcon icon={WifiOff01Icon} size={13} />
                 <span>Offline</span>
               </span>
             )}
@@ -295,7 +304,7 @@ export function ShoppingListScreen({
               aria-label="View nom-nom on GitHub"
               title="View on GitHub"
               style={{ color: 'var(--nn-ink)' }}
-              className="flex h-10 w-10 items-center justify-center rounded-full opacity-75 transition-all hover:bg-black/5 hover:opacity-100"
+              className="flex h-10 w-10 items-center justify-center rounded-full opacity-80 transition-all hover:bg-black/5 hover:opacity-100"
             >
               <AppIcon icon={GithubIcon} size={22} />
             </a>
@@ -454,32 +463,25 @@ export function ShoppingListScreen({
         {/* Main shopping list content */}
         <main className="mt-4">
           {totalCount === 0 && !isInlineAdding ? (
-            <WobblySurface
-              variant="soft-primary"
-              shape="box"
-              strokeWidth={5.5}
-              className="mt-3 px-6 py-12 text-center"
-            >
-              <div className="flex flex-col items-center">
-                <img
-                  src="/moods/nomnom-sad-web.png"
-                  alt="Sad hungry nom-nom mascot"
-                  className="h-48 w-48 object-contain"
-                />
-                <h1
-                  className="mt-4 font-display text-2xl font-semibold"
-                  style={{ color: 'var(--nn-ink)' }}
-                >
-                  Your basket is empty
-                </h1>
-                <p
-                  className="mt-1.5 max-w-[260px] text-sm leading-relaxed"
-                  style={{ color: 'var(--nn-muted)' }}
-                >
-                  Tap the + or mic button to start building your list in seconds.
-                </p>
-              </div>
-            </WobblySurface>
+            <div className="mt-10 flex flex-col items-center px-4 py-8 text-center">
+              <img
+                src="/moods/nomnom-sad-web.png"
+                alt="Sad hungry nom-nom mascot"
+                className="h-52 w-52 object-contain"
+              />
+              <h1
+                className="mt-4 font-display text-2xl font-bold"
+                style={{ color: 'var(--nn-ink)' }}
+              >
+                Your basket is empty
+              </h1>
+              <p
+                className="mt-1.5 max-w-[270px] text-sm leading-relaxed"
+                style={{ color: 'var(--nn-muted)' }}
+              >
+                Tap the + or mic button to start building your list in seconds.
+              </p>
+            </div>
           ) : (
             <>
               <ul aria-label="Grocery items" className="space-y-0.5">
@@ -552,40 +554,33 @@ export function ShoppingListScreen({
               </ul>
 
               {allCompleted && !isInlineAdding && !isReordering && (
-                <WobblySurface
-                  variant="soft-primary"
-                  shape="box"
-                  strokeWidth={4}
-                  className="mt-6 px-6 py-9 text-center"
-                >
-                  <div className="flex flex-col items-center">
-                    <img
-                      src="/moods/nomnom-happy-web.png"
-                      alt="Happy nom-nom mascot"
-                      className="h-44 w-44 object-contain"
-                    />
-                    <h2
-                      className="mt-3 font-display text-2xl font-semibold"
-                      style={{ color: 'var(--nn-ink)' }}
-                    >
-                      All done!
-                    </h2>
-                    <p
-                      className="mt-1 text-sm"
-                      style={{ color: 'var(--nn-muted)' }}
-                    >
-                      Everything on your list is checked off.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setClearConfirmOpen(true)}
-                      style={{ color: 'var(--nn-primary-ink)' }}
-                      className="mt-3 text-xs font-semibold underline underline-offset-4"
-                    >
-                      Clear completed items
-                    </button>
-                  </div>
-                </WobblySurface>
+                <div className="mt-8 flex flex-col items-center px-4 py-6 text-center">
+                  <img
+                    src="/moods/nomnom-happy-web.png"
+                    alt="Happy nom-nom mascot"
+                    className="h-44 w-44 object-contain"
+                  />
+                  <h2
+                    className="mt-3 font-display text-2xl font-bold"
+                    style={{ color: 'var(--nn-ink)' }}
+                  >
+                    All done!
+                  </h2>
+                  <p
+                    className="mt-1 text-sm"
+                    style={{ color: 'var(--nn-muted)' }}
+                  >
+                    Everything on your list is checked off.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setClearConfirmOpen(true)}
+                    style={{ color: 'var(--nn-primary-ink)' }}
+                    className="mt-3 text-xs font-semibold underline underline-offset-4"
+                  >
+                    Clear completed items
+                  </button>
+                </div>
               )}
             </>
           )}

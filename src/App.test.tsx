@@ -14,6 +14,7 @@ describe('nom-nom App (Hand-drawn UI, inline rename, & menu reorder)', () => {
     render(<App />);
 
     await waitFor(() => {
+      expect(screen.getByText('nom nom')).toBeInTheDocument();
       expect(screen.getByText('My Groceries')).toBeInTheDocument();
       expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
     });
@@ -122,6 +123,21 @@ describe('nom-nom App (Hand-drawn UI, inline rename, & menu reorder)', () => {
     const renameInput = await screen.findByLabelText('Rename bread');
     fireEvent.change(renameInput, { target: { value: 'sourdough bread' } });
     fireEvent.keyDown(renameInput, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByText('sourdough bread')).toBeInTheDocument();
+    });
+
+    // Delete item and undo it
+    const updatedRow = screen.getByRole('checkbox', { name: /sourdough bread/i });
+    fireEvent.keyDown(updatedRow, { key: 'Delete' });
+
+    await waitFor(() => {
+      expect(screen.queryByText('sourdough bread')).not.toBeInTheDocument();
+      expect(screen.getByText('Deleted sourdough bread')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => {
       expect(screen.getByText('sourdough bread')).toBeInTheDocument();

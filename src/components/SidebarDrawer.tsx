@@ -114,16 +114,16 @@ export function SidebarDrawer({
                 backgroundColor: 'var(--nn-surface)',
                 borderColor: 'var(--nn-border)',
               }}
-              className="relative z-10 flex h-full w-[84vw] max-w-[330px] flex-col rounded-r-[28px] border-r p-5 shadow-2xl"
+              className="relative z-10 flex h-full w-[84vw] max-w-[330px] flex-col rounded-none border-r p-5 shadow-2xl"
             >
               {/* Brand header */}
               <div className="flex items-center justify-between gap-2 pb-5">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="/icons/nomnomlogo.svg"
+                    src="/icons/nomnom-logo.png"
                     alt=""
                     aria-hidden="true"
-                    className="h-10 w-10"
+                    className="h-10 w-10 object-contain"
                   />
                   <div>
                     <p

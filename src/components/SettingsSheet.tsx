@@ -597,10 +597,10 @@ export function SettingsSheet({
                 >
                   <div className="flex items-center gap-3">
                     <img
-                      src="/icons/nomnomlogo.svg"
+                      src="/icons/nomnom-logo.png"
                       alt=""
                       aria-hidden="true"
-                      className="h-10 w-10 shrink-0"
+                      className="h-10 w-10 shrink-0 object-contain"
                     />
                     <div className="flex items-center gap-2">
                       <h3
