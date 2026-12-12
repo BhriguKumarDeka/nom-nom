@@ -3,8 +3,10 @@ import {
   Add01Icon,
   ArrowDown01Icon,
   ArrowUpDownIcon,
+  Compass01Icon,
   Delete02Icon,
   GithubIcon,
+  HelpCircleIcon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
   Mic01Icon,
@@ -28,6 +30,7 @@ interface ShoppingListScreenProps {
   settings: AppSettings;
   isOnline: boolean;
   onOpenSidebar: () => void;
+  onOpenTour: () => void;
   onSelectList: (listId: string) => void;
   onOpenCreateList: () => void;
   onToggleListOrdered: (listId: string, isOrdered: boolean) => void;
@@ -47,6 +50,7 @@ export function ShoppingListScreen({
   settings,
   isOnline,
   onOpenSidebar,
+  onOpenTour,
   onSelectList,
   onOpenCreateList,
   onToggleListOrdered,
@@ -262,6 +266,7 @@ export function ShoppingListScreen({
           <div className="flex items-center justify-start">
             <button
               type="button"
+              data-tour="logo-button"
               onClick={onOpenSidebar}
               aria-label="Open lists and settings menu"
               className="group -ml-1.5 flex items-center rounded-2xl p-1.5 transition-transform active:scale-95"
@@ -372,6 +377,7 @@ export function ShoppingListScreen({
             {activeList && (
               <button
                 type="button"
+                data-tour="more-button"
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
                 aria-label="List options"
                 aria-expanded={moreMenuOpen}
@@ -455,6 +461,20 @@ export function ShoppingListScreen({
                   <AppIcon icon={Delete02Icon} size={16} />
                   <span>Clear completed</span>
                 </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onOpenTour();
+                  }}
+                  style={{ color: 'var(--nn-ink)' }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-black/5"
+                >
+                  <AppIcon icon={HelpCircleIcon} size={16} />
+                  <span>Quick tour</span>
+                </button>
               </div>
             )}
           </div>
@@ -481,6 +501,14 @@ export function ShoppingListScreen({
               >
                 Tap the + or mic button to start building your list in seconds.
               </p>
+              <WobblyButton
+                tone="neutral"
+                onClick={onOpenTour}
+                className="mt-5 min-h-[40px] px-4 py-2 text-xs"
+              >
+                <AppIcon icon={Compass01Icon} size={16} />
+                <span>Quick tour</span>
+              </WobblyButton>
             </div>
           ) : (
             <>
@@ -496,6 +524,7 @@ export function ShoppingListScreen({
                     isCompact={isCompact}
                     isReordering={isReordering}
                     isEditing={editingItemId === item.id}
+                    tourId={idx === 0 ? 'first-item' : undefined}
                     onToggle={onTogglePurchased}
                     onStartEdit={(id) => {
                       setIsInlineAdding(false);
@@ -593,6 +622,7 @@ export function ShoppingListScreen({
           tone="secondary"
           shape="pill"
           strokeWidth={2.4}
+          data-tour="mic-button"
           onClick={handleOpenVoice}
           aria-label={
             voice.isSupported
@@ -611,6 +641,7 @@ export function ShoppingListScreen({
           tone="primary"
           shape="pill"
           strokeWidth={2.4}
+          data-tour="add-button"
           data-quick-add-trigger="true"
           onClick={focusInlineInput}
           aria-label="Add item"

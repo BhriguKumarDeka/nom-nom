@@ -7,6 +7,7 @@ import { usePwaStatus } from './hooks/usePwaStatus';
 import { usePwaUpdate } from './hooks/usePwaUpdate';
 import type { AppSettings, ShoppingItem, ShoppingList } from './types/grocery';
 import { WobblyButton } from './design-system/HandDrawn';
+import { InteractiveTour } from './components/InteractiveTour';
 import { ListFormSheet } from './components/ListFormSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SidebarDrawer } from './components/SidebarDrawer';
@@ -21,6 +22,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createListSheetOpen, setCreateListSheetOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [deletedUndo, setDeletedUndo] = useState<ShoppingItem | null>(null);
@@ -246,6 +248,33 @@ export function App() {
     [],
   );
 
+  const handleEnsureTourSample = useCallback(async (): Promise<string | null> => {
+    const targetListId =
+      activeList?.id || (await groceryStore.ensureInitialized());
+    const existingForList = allItems.filter((i) => i.listId === targetListId);
+    if (existingForList.length > 0) return null;
+
+    const sample = await groceryStore.addItem({
+      listId: targetListId,
+      name: 'fresh strawberries',
+    });
+    setAllItems((prev) => {
+      if (prev.some((i) => i.id === sample.id)) return prev;
+      return [...prev, sample];
+    });
+    return sample.id;
+  }, [activeList?.id, allItems]);
+
+  const handleCleanupTourSample = useCallback((sampleId: string) => {
+    setAllItems((prev) => prev.filter((item) => item.id !== sampleId));
+    void groceryStore.deleteItem(sampleId).catch(() => {});
+  }, []);
+
+  const activeListItemCount = useMemo(() => {
+    if (!activeList) return 0;
+    return allItems.filter((item) => item.listId === activeList.id).length;
+  }, [activeList, allItems]);
+
   return (
     <MotionConfig
       reducedMotion={settings.motionPreference === 'reduced' ? 'always' : 'user'}
@@ -317,6 +346,7 @@ export function App() {
         settings={settings}
         isOnline={pwa.isOnline}
         onOpenSidebar={() => setSidebarOpen(true)}
+        onOpenTour={() => setTourOpen(true)}
         onSelectList={handleSelectList}
         onOpenCreateList={() => setCreateListSheetOpen(true)}
         onToggleListOrdered={handleToggleListOrdered}
@@ -383,7 +413,16 @@ export function App() {
           await groceryStore.resetAllData();
           await hydrateFromDb();
         }}
+        onStartTour={() => setTourOpen(true)}
         onAnnounce={announce}
+      />
+
+      <InteractiveTour
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        hasItems={activeListItemCount > 0}
+        onEnsureSampleItem={handleEnsureTourSample}
+        onCleanupSampleItem={handleCleanupTourSample}
       />
 
       <ListFormSheet

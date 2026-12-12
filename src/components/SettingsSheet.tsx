@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Cancel01Icon,
+  Compass01Icon,
   Download01Icon,
   RefreshIcon,
   SmartPhone01Icon,
@@ -38,6 +39,7 @@ interface SettingsSheetProps {
     itemCount: number;
   }>;
   onResetData: () => Promise<void>;
+  onStartTour: () => void;
   onAnnounce: (message: string) => void;
 }
 
@@ -58,6 +60,7 @@ export function SettingsSheet({
   onExportData,
   onImportData,
   onResetData,
+  onStartTour,
   onAnnounce,
 }: SettingsSheetProps) {
   const titleId = useId();
@@ -595,6 +598,23 @@ export function SettingsSheet({
                   className="space-y-4 border-t pt-5"
                   style={{ borderColor: 'var(--nn-border)' }}
                 >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onStartTour();
+                    }}
+                    style={{
+                      backgroundColor: 'var(--nn-bg)',
+                      borderColor: 'var(--nn-border)',
+                      color: 'var(--nn-ink)',
+                    }}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold"
+                  >
+                    <AppIcon icon={Compass01Icon} size={16} />
+                    <span>Interactive walkthrough</span>
+                  </button>
+
                   <div className="flex items-center gap-3">
                     <img
                       src="/icons/nomnom-logo.png"

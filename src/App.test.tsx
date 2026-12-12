@@ -241,4 +241,48 @@ describe('nom-nom App (Hand-drawn UI, inline rename, & menu reorder)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('walks through the 5-step interactive tour with sample item seeding and cleanup', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quick tour' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Tap + to type inline')).toBeInTheDocument();
+      expect(screen.getByText('1 of 5')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(screen.getByText('Speak when hands are full')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tap, hold, or swipe items')).toBeInTheDocument();
+      expect(screen.getByText('fresh strawberries')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(screen.getByText('Reorder, number & clear')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(screen.getByText('Lists, themes & backups')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: "Let's shop!" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByText('fresh strawberries')).not.toBeInTheDocument();
+      expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
+    });
+  });
 });

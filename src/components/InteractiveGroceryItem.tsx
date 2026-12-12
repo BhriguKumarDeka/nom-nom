@@ -17,6 +17,7 @@ interface InteractiveGroceryItemProps {
   isCompact: boolean;
   isReordering: boolean;
   isEditing: boolean;
+  tourId?: string;
   onToggle: (itemId: string) => void;
   onStartEdit: (itemId: string) => void;
   onCommitEdit: (itemId: string, nextName: string) => void;
@@ -37,6 +38,7 @@ export function InteractiveGroceryItem({
   isCompact,
   isReordering,
   isEditing,
+  tourId,
   onToggle,
   onStartEdit,
   onCommitEdit,
@@ -237,6 +239,7 @@ export function InteractiveGroceryItem({
 
   return (
     <li
+      data-tour={tourId}
       tabIndex={isEditing ? -1 : 0}
       role={isReordering ? undefined : 'checkbox'}
       aria-checked={isReordering ? undefined : item.isPurchased}
