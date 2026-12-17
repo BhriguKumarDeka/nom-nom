@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NomNomDatabase } from '../db/database';
 import { DEFAULT_LIST_NAME, createGroceryStore } from '../db/groceryStore';
-import { validateImportPayload } from '../utils/backup';
+import { parseJsonListsInput, validateImportPayload } from '../utils/backup';
 
 describe('groceryStore & IndexedDB persistence', () => {
   let testDb: NomNomDatabase;
@@ -118,5 +118,35 @@ describe('groceryStore & IndexedDB persistence', () => {
     expect(restored.itemCount).toBe(1);
     const settings = await store.getSettings();
     expect(settings.theme).toBe('sakura');
+  });
+
+  it('parses and imports flexible JSON lists without overwriting existing lists', async () => {
+    await store.ensureInitialized();
+
+    const fromArray = parseJsonListsInput('["milk", "eggs"]', 'Quick Run');
+    expect(fromArray.ok).toBe(true);
+    if (!fromArray.ok) return;
+    expect(fromArray.lists[0].name).toBe('Quick Run');
+    expect(fromArray.lists[0].items.map((i) => i.name)).toEqual(['milk', 'eggs']);
+
+    const fromObject = parseJsonListsInput(
+      JSON.stringify({
+        name: 'BBQ',
+        items: ['burgers', { name: 'buns', isPurchased: true }],
+      }),
+    );
+    expect(fromObject.ok).toBe(true);
+    if (!fromObject.ok) return;
+
+    const bad = parseJsonListsInput('{not json');
+    expect(bad.ok).toBe(false);
+
+    const added = await store.importLists(fromObject.lists);
+    expect(added.lists[0].name).toBe('BBQ');
+    expect(added.items).toHaveLength(2);
+    expect(added.items[1].isPurchased).toBe(true);
+
+    // Original default list + new BBQ list both exist
+    expect(await testDb.lists.count()).toBe(2);
   });
 });

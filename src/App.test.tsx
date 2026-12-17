@@ -285,4 +285,78 @@ describe('nom-nom App (Hand-drawn UI, inline rename, & menu reorder)', () => {
       expect(screen.getByText('Your basket is empty')).toBeInTheDocument();
     });
   });
+
+  it('persists toggled and cleared items across app remount/refresh', async () => {
+    const firstMount = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('My Groceries')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    const inlineInput = await screen.findByLabelText('New grocery item');
+
+    fireEvent.change(inlineInput, { target: { value: 'milk' } });
+    fireEvent.keyDown(inlineInput, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByText('milk')).toBeInTheDocument());
+
+    fireEvent.change(inlineInput, { target: { value: 'eggs' } });
+    fireEvent.keyDown(inlineInput, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByText('eggs')).toBeInTheDocument());
+    fireEvent.keyDown(inlineInput, { key: 'Escape' });
+
+    // Toggle milk via pointer tap (simulating real click/tap) and clear completed
+    const milkRow = screen.getByRole('checkbox', { name: /milk/i });
+    fireEvent.keyDown(milkRow, { key: 'Enter' });
+    await waitFor(() => expect(milkRow).toHaveAttribute('aria-checked', 'true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'List options' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Clear completed' }));
+    await waitFor(() =>
+      expect(screen.getByText('Clear completed items?')).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('milk')).not.toBeInTheDocument();
+      expect(screen.getByText('eggs')).toBeInTheDocument();
+    });
+
+    // Unmount and remount to simulate full page refresh
+    firstMount.unmount();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('eggs')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('milk')).not.toBeInTheDocument();
+  });
+
+  it('imports a JSON list from the sidebar without replacing existing lists', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('My Groceries')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open lists and settings menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import JSON list' }));
+
+    const textarea = await screen.findByLabelText('Or paste JSON');
+    fireEvent.change(textarea, {
+      target: {
+        value: JSON.stringify({
+          name: 'Sunday Brunch',
+          items: ['pancakes', 'maple syrup'],
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Import list' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Sunday Brunch')).toBeInTheDocument();
+      expect(screen.getByText('pancakes')).toBeInTheDocument();
+      expect(screen.getByText('maple syrup')).toBeInTheDocument();
+    });
+  });
 });

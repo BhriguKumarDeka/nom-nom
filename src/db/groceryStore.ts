@@ -336,21 +336,28 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     await database.items.put(item);
   }
 
-  async function clearCompleted(listId: string): Promise<number> {
+  async function clearCompleted(
+    listId: string,
+    knownPurchasedIds?: string[],
+  ): Promise<number> {
     return database.transaction('rw', database.items, database.lists, async () => {
       const listItems = await database.items
         .where('listId')
         .equals(listId)
         .toArray();
-      const purchasedIds = listItems
+      const dbPurchasedIds = listItems
         .filter((item) => item.isPurchased)
         .map((item) => item.id);
 
-      if (purchasedIds.length === 0) return 0;
+      const toDelete = Array.from(
+        new Set([...dbPurchasedIds, ...(knownPurchasedIds ?? [])]),
+      );
 
-      await database.items.bulkDelete(purchasedIds);
+      if (toDelete.length === 0) return 0;
+
+      await database.items.bulkDelete(toDelete);
       await database.lists.update(listId, { updatedAt: Date.now() });
-      return purchasedIds.length;
+      return toDelete.length;
     });
   }
 
@@ -370,6 +377,76 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
       items,
       settings: exportableSettings,
     };
+  }
+
+  async function importLists(
+    incoming: Array<{
+      name: string;
+      isOrdered?: boolean;
+      isPinned?: boolean;
+      items: Array<{ name: string; isPurchased?: boolean }>;
+    }>,
+  ): Promise<{ lists: ShoppingList[]; items: ShoppingItem[] }> {
+    return database.transaction(
+      'rw',
+      database.lists,
+      database.items,
+      database.settings,
+      async () => {
+        const now = Date.now();
+        const createdLists: ShoppingList[] = [];
+        const createdItems: ShoppingItem[] = [];
+
+        for (let lIdx = 0; lIdx < incoming.length; lIdx += 1) {
+          const entry = incoming[lIdx];
+          const listId = createId();
+          const ts = now + lIdx;
+          const list: ShoppingList = {
+            id: listId,
+            name: entry.name.trim(),
+            isOrdered: Boolean(entry.isOrdered),
+            isPinned: Boolean(entry.isPinned),
+            createdAt: ts,
+            updatedAt: ts,
+          };
+          createdLists.push(list);
+
+          for (let iIdx = 0; iIdx < entry.items.length; iIdx += 1) {
+            const rawItem = entry.items[iIdx];
+            const itemName = rawItem.name.trim();
+            if (!itemName) continue;
+            const itemTs = ts + iIdx;
+            createdItems.push({
+              id: createId(),
+              listId,
+              name: itemName,
+              category: suggestCategory(itemName, 'other'),
+              isPurchased: Boolean(rawItem.isPurchased),
+              sortOrder: iIdx + 1,
+              createdAt: itemTs,
+              updatedAt: itemTs,
+            });
+          }
+        }
+
+        if (createdLists.length === 0) {
+          throw new Error('No valid lists found to import.');
+        }
+
+        await database.lists.bulkPut(createdLists);
+        if (createdItems.length > 0) {
+          await database.items.bulkPut(createdItems);
+        }
+
+        const settings = await getSettings();
+        await database.settings.put({
+          ...settings,
+          activeListId: createdLists[0].id,
+        });
+
+        return { lists: createdLists, items: createdItems };
+      },
+    );
   }
 
   async function replaceAllData(payload: NomNomExportPayload): Promise<{
@@ -474,6 +551,7 @@ export function createGroceryStore(database: NomNomDatabase = defaultDb) {
     restoreItem,
     clearCompleted,
     exportData,
+    importLists,
     replaceAllData,
     resetAllData,
   };

@@ -213,3 +213,191 @@ export function validateImportPayload(rawInput: string | unknown): BackupValidat
     },
   };
 }
+
+export interface ParsedImportListEntry {
+  name: string;
+  isOrdered?: boolean;
+  isPinned?: boolean;
+  items: Array<{ name: string; isPurchased?: boolean }>;
+}
+
+export type ListImportValidationResult =
+  | { ok: true; lists: ParsedImportListEntry[] }
+  | { ok: false; error: string };
+
+function parseItemArray(
+  rawItems: unknown[],
+): Array<{ name: string; isPurchased?: boolean }> | null {
+  const out: Array<{ name: string; isPurchased?: boolean }> = [];
+  for (const entry of rawItems) {
+    if (typeof entry === 'string') {
+      const trimmed = entry.trim();
+      if (trimmed) out.push({ name: trimmed, isPurchased: false });
+    } else if (isPlainObject(entry)) {
+      const rawName =
+        typeof entry.name === 'string'
+          ? entry.name
+          : typeof entry.title === 'string'
+            ? entry.title
+            : typeof entry.item === 'string'
+              ? entry.item
+              : '';
+      const trimmed = rawName.trim();
+      if (!trimmed) return null;
+      out.push({
+        name: trimmed,
+        isPurchased: Boolean(entry.isPurchased ?? entry.completed ?? entry.done),
+      });
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+/**
+ * Parses flexible JSON list inputs for additive list importing:
+ * - nom-nom export payloads ({ app: 'nom-nom', lists, items })
+ * - Multi-list payloads ({ lists: [{ name, items }] })
+ * - Single list objects ({ name, items })
+ * - Plain arrays of item strings or item objects
+ */
+export function parseJsonListsInput(
+  rawInput: string,
+  fallbackListName = 'Imported List',
+): ListImportValidationResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawInput);
+  } catch {
+    return {
+      ok: false,
+      error: 'Invalid JSON syntax. Please check the file or pasted text.',
+    };
+  }
+
+  // Case 1: Array of items (["milk", "eggs"] or [{ name: "milk" }])
+  if (Array.isArray(parsed)) {
+    const items = parseItemArray(parsed);
+    if (!items) {
+      return {
+        ok: false,
+        error: 'Each array entry must be an item name string or { "name": "..." } object.',
+      };
+    }
+    return {
+      ok: true,
+      lists: [
+        {
+          name: fallbackListName.trim() || 'Imported List',
+          items,
+        },
+      ],
+    };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return {
+      ok: false,
+      error: 'Expected a JSON object or an array of grocery items.',
+    };
+  }
+
+  // Case 2: Full nom-nom backup payload
+  if (parsed.app === 'nom-nom') {
+    const validated = validateImportPayload(parsed);
+    if (!validated.ok) return validated;
+    if (validated.payload.lists.length === 0) {
+      return { ok: false, error: 'This nom-nom file contains no lists.' };
+    }
+    const itemsByList = new Map<string, Array<{ name: string; isPurchased?: boolean }>>();
+    for (const item of validated.payload.items) {
+      const arr = itemsByList.get(item.listId) ?? [];
+      arr.push({ name: item.name, isPurchased: item.isPurchased });
+      itemsByList.set(item.listId, arr);
+    }
+    return {
+      ok: true,
+      lists: validated.payload.lists.map((l) => ({
+        name: l.name,
+        isOrdered: l.isOrdered,
+        isPinned: l.isPinned,
+        items: itemsByList.get(l.id) ?? [],
+      })),
+    };
+  }
+
+  // Case 3: { lists: [...] }
+  if (Array.isArray(parsed.lists)) {
+    if (parsed.lists.length === 0) {
+      return { ok: false, error: 'The "lists" array is empty.' };
+    }
+    const result: ParsedImportListEntry[] = [];
+    for (let i = 0; i < parsed.lists.length; i += 1) {
+      const rawList = parsed.lists[i];
+      if (!isPlainObject(rawList)) {
+        return { ok: false, error: `List #${i + 1} has an invalid format.` };
+      }
+      const rawName =
+        typeof rawList.name === 'string'
+          ? rawList.name
+          : typeof rawList.title === 'string'
+            ? rawList.title
+            : `Imported List ${i + 1}`;
+      if (!Array.isArray(rawList.items)) {
+        return {
+          ok: false,
+          error: `List "${rawName}" is missing an "items" array.`,
+        };
+      }
+      const items = parseItemArray(rawList.items);
+      if (!items) {
+        return {
+          ok: false,
+          error: `List "${rawName}" contains an invalid item entry.`,
+        };
+      }
+      result.push({
+        name: rawName.trim() || `Imported List ${i + 1}`,
+        isOrdered: Boolean(rawList.isOrdered),
+        isPinned: Boolean(rawList.isPinned),
+        items,
+      });
+    }
+    return { ok: true, lists: result };
+  }
+
+  // Case 4: Single list object { name, items }
+  if (Array.isArray(parsed.items)) {
+    const rawName =
+      typeof parsed.name === 'string'
+        ? parsed.name
+        : typeof parsed.title === 'string'
+          ? parsed.title
+          : fallbackListName;
+    const items = parseItemArray(parsed.items);
+    if (!items) {
+      return {
+        ok: false,
+        error: 'One or more items in the "items" array are invalid.',
+      };
+    }
+    return {
+      ok: true,
+      lists: [
+        {
+          name: rawName.trim() || fallbackListName,
+          isOrdered: Boolean(parsed.isOrdered),
+          isPinned: Boolean(parsed.isPinned),
+          items,
+        },
+      ],
+    };
+  }
+
+  return {
+    ok: false,
+    error:
+      'Unrecognized JSON format. Use ["milk", "eggs"], { "name": "...", "items": [...] }, or a nom-nom export.',
+  };
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { DEFAULT_SETTINGS, db } from './db/database';
 import { groceryStore } from './db/groceryStore';
@@ -17,7 +17,19 @@ export function App() {
   const [initError, setInitError] = useState<string | null>(null);
   const [lists, setLists] = useState<ShoppingList[]>([]);
   const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
+  const itemsRef = useRef<ShoppingItem[]>([]);
+  itemsRef.current = allItems;
+  const dbWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+
+  const enqueueDbWrite = useCallback((task: () => Promise<unknown>) => {
+    const next = dbWriteQueueRef.current.then(
+      () => task().then(() => undefined),
+      () => task().then(() => undefined),
+    );
+    dbWriteQueueRef.current = next;
+    return next;
+  }, []);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -98,9 +110,9 @@ export function App() {
       setSettings((prev) => ({ ...prev, activeListId: listId }));
       const chosen = lists.find((l) => l.id === listId);
       if (chosen) announce(`Switched to ${chosen.name}`);
-      void groceryStore.setActiveList(listId).catch(() => {});
+      void enqueueDbWrite(() => groceryStore.setActiveList(listId));
     },
-    [lists, announce],
+    [lists, announce, enqueueDbWrite],
   );
 
   const handleToggleListOrdered = useCallback(
@@ -108,9 +120,9 @@ export function App() {
       setLists((prev) =>
         prev.map((l) => (l.id === listId ? { ...l, isOrdered } : l)),
       );
-      void groceryStore.toggleListOrdered(listId, isOrdered).catch(() => {});
+      void enqueueDbWrite(() => groceryStore.toggleListOrdered(listId, isOrdered));
     },
-    [],
+    [enqueueDbWrite],
   );
 
   const handleToggleListPinned = useCallback(
@@ -122,97 +134,114 @@ export function App() {
       if (target) {
         announce(isPinned ? `Pinned ${target.name}` : `Unpinned ${target.name}`);
       }
-      void groceryStore.toggleListPinned(listId, isPinned).catch(() => {});
+      void enqueueDbWrite(() => groceryStore.toggleListPinned(listId, isPinned));
     },
-    [lists, announce],
+    [lists, announce, enqueueDbWrite],
   );
 
   const handleAddItem = useCallback(
     async (input: { listId: string; name: string }) => {
-      const targetListId =
-        input.listId || (await groceryStore.ensureInitialized());
-      const created = await groceryStore.addItem({
-        listId: targetListId,
-        name: input.name,
+      await enqueueDbWrite(async () => {
+        const targetListId =
+          input.listId || (await groceryStore.ensureInitialized());
+        const created = await groceryStore.addItem({
+          listId: targetListId,
+          name: input.name,
+        });
+        setAllItems((prev) => {
+          if (prev.some((i) => i.id === created.id)) return prev;
+          const next = [...prev, created];
+          itemsRef.current = next;
+          return next;
+        });
+        if (lists.length === 0) {
+          await hydrateFromDb();
+        }
       });
-      setAllItems((prev) => {
-        if (prev.some((i) => i.id === created.id)) return prev;
-        return [...prev, created];
-      });
-      if (lists.length === 0) {
-        await hydrateFromDb();
-      }
     },
-    [lists.length, hydrateFromDb],
+    [lists.length, hydrateFromDb, enqueueDbWrite],
   );
 
-  const handleUpdateItem = useCallback(async (itemId: string, name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setAllItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? { ...item, name: trimmed, updatedAt: Date.now() }
-          : item,
-      ),
-    );
-    await groceryStore.updateItem(itemId, { name: trimmed });
-  }, []);
+  const handleUpdateItem = useCallback(
+    async (itemId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      setAllItems((prev) => {
+        const next = prev.map((item) =>
+          item.id === itemId
+            ? { ...item, name: trimmed, updatedAt: Date.now() }
+            : item,
+        );
+        itemsRef.current = next;
+        return next;
+      });
+      await enqueueDbWrite(() =>
+        groceryStore.updateItem(itemId, { name: trimmed }),
+      );
+    },
+    [enqueueDbWrite],
+  );
 
   const handleTogglePurchased = useCallback(
     (itemId: string) => {
-      let nextStatus = false;
-      let itemName = '';
-      setAllItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== itemId) return item;
-          nextStatus = !item.isPurchased;
-          itemName = item.name;
-          return {
-            ...item,
-            isPurchased: nextStatus,
-            updatedAt: Date.now(),
-          };
-        }),
-      );
-      if (itemName) {
-        announce(
-          nextStatus ? `Completed ${itemName}` : `Unchecked ${itemName}`,
+      const target = itemsRef.current.find((item) => item.id === itemId);
+      if (!target) return;
+
+      const nextStatus = !target.isPurchased;
+      const now = Date.now();
+      setAllItems((prev) => {
+        const next = prev.map((item) =>
+          item.id === itemId
+            ? { ...item, isPurchased: nextStatus, updatedAt: now }
+            : item,
         );
-      }
-      void groceryStore.setItemPurchased(itemId, nextStatus).catch(() => {});
+        itemsRef.current = next;
+        return next;
+      });
+      announce(
+        nextStatus ? `Completed ${target.name}` : `Unchecked ${target.name}`,
+      );
+      void enqueueDbWrite(() =>
+        groceryStore.setItemPurchased(itemId, nextStatus),
+      );
     },
-    [announce],
+    [announce, enqueueDbWrite],
   );
 
   const handleReorderItems = useCallback(
     (listId: string, orderedIds: string[]) => {
       const orderMap = new Map<string, number>();
       orderedIds.forEach((id, idx) => orderMap.set(id, idx + 1));
-      setAllItems((prev) =>
-        prev.map((item) =>
+      setAllItems((prev) => {
+        const next = prev.map((item) =>
           item.listId === listId && orderMap.has(item.id)
             ? { ...item, sortOrder: orderMap.get(item.id) }
             : item,
-        ),
-      );
-      void groceryStore.reorderItems(listId, orderedIds).catch(() => {});
+        );
+        itemsRef.current = next;
+        return next;
+      });
+      void enqueueDbWrite(() => groceryStore.reorderItems(listId, orderedIds));
     },
-    [],
+    [enqueueDbWrite],
   );
 
   const handleDeleteItem = useCallback(
     (itemId: string) => {
-      const target = allItems.find((item) => item.id === itemId);
-      setAllItems((prev) => prev.filter((item) => item.id !== itemId));
+      const target = itemsRef.current.find((item) => item.id === itemId);
+      setAllItems((prev) => {
+        const next = prev.filter((item) => item.id !== itemId);
+        itemsRef.current = next;
+        return next;
+      });
       if (target) {
         setToastMessage(null);
         setDeletedUndo(target);
         setAnnouncement(`Deleted ${target.name}`);
       }
-      void groceryStore.deleteItem(itemId).catch(() => {});
+      void enqueueDbWrite(() => groceryStore.deleteItem(itemId));
     },
-    [allItems],
+    [enqueueDbWrite],
   );
 
   const handleUndoDelete = useCallback(() => {
@@ -221,31 +250,45 @@ export function App() {
     setDeletedUndo(null);
     setAllItems((prev) => {
       if (prev.some((i) => i.id === restored.id)) return prev;
-      return [...prev, restored];
+      const next = [...prev, restored];
+      itemsRef.current = next;
+      return next;
     });
     announce(`Restored ${restored.name}`);
-    void groceryStore.restoreItem(restored).catch(() => {});
-  }, [deletedUndo, announce]);
+    void enqueueDbWrite(() => groceryStore.restoreItem(restored));
+  }, [deletedUndo, announce, enqueueDbWrite]);
 
   const handleClearCompleted = useCallback(
     async (listId: string) => {
-      setAllItems((prev) =>
-        prev.filter((item) => !(item.listId === listId && item.isPurchased)),
-      );
-      const removed = await groceryStore.clearCompleted(listId);
+      const purchasedIds = itemsRef.current
+        .filter((item) => item.listId === listId && item.isPurchased)
+        .map((item) => item.id);
+
+      setAllItems((prev) => {
+        const next = prev.filter(
+          (item) => !(item.listId === listId && item.isPurchased),
+        );
+        itemsRef.current = next;
+        return next;
+      });
+
+      let removed = purchasedIds.length;
+      await enqueueDbWrite(async () => {
+        removed = await groceryStore.clearCompleted(listId, purchasedIds);
+      });
       announce(
         `Cleared ${removed} completed ${removed === 1 ? 'item' : 'items'}`,
       );
     },
-    [announce],
+    [announce, enqueueDbWrite],
   );
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<Omit<AppSettings, 'id'>>) => {
       setSettings((prev) => ({ ...prev, ...patch }));
-      void groceryStore.updateSettings(patch).catch(() => {});
+      void enqueueDbWrite(() => groceryStore.updateSettings(patch));
     },
-    [],
+    [enqueueDbWrite],
   );
 
   const handleEnsureTourSample = useCallback(async (): Promise<string | null> => {
@@ -371,6 +414,24 @@ export function App() {
           setLists((prev) => [...prev, created]);
           setSettings((prev) => ({ ...prev, activeListId: created.id }));
           announce(`Created list ${created.name}`);
+        }}
+        onImportLists={async (incoming) => {
+          const imported = await groceryStore.importLists(incoming);
+          setLists((prev) => [...prev, ...imported.lists]);
+          setAllItems((prev) => {
+            const next = [...prev, ...imported.items];
+            itemsRef.current = next;
+            return next;
+          });
+          setSettings((prev) => ({
+            ...prev,
+            activeListId: imported.lists[0].id,
+          }));
+          announce(
+            `Imported ${imported.lists.length} ${
+              imported.lists.length === 1 ? 'list' : 'lists'
+            }`,
+          );
         }}
         onRenameList={async (listId, name) => {
           const updated = await groceryStore.renameList(listId, name);

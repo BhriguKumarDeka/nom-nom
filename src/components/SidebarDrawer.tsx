@@ -7,6 +7,7 @@ import {
   PencilEdit01Icon,
   Settings01Icon,
   StarIcon,
+  Upload01Icon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon } from '../design-system/AppIcon';
 import { WobblyButton } from '../design-system/HandDrawn';
@@ -16,7 +17,9 @@ import type {
   ShoppingList,
   ThemeId,
 } from '../types/grocery';
+import type { ParsedImportListEntry } from '../utils/backup';
 import { ConfirmSheet } from './ConfirmSheet';
+import { ImportListSheet } from './ImportListSheet';
 import { ListFormSheet } from './ListFormSheet';
 
 interface SidebarDrawerProps {
@@ -27,6 +30,7 @@ interface SidebarDrawerProps {
   settings: AppSettings;
   onSelectList: (listId: string) => void;
   onCreateList: (name: string) => Promise<void>;
+  onImportLists: (lists: ParsedImportListEntry[]) => Promise<void>;
   onRenameList: (listId: string, name: string) => Promise<void>;
   onTogglePinList: (listId: string, isPinned: boolean) => void;
   onDeleteList: (listId: string) => Promise<void>;
@@ -42,6 +46,7 @@ export function SidebarDrawer({
   settings,
   onSelectList,
   onCreateList,
+  onImportLists,
   onRenameList,
   onTogglePinList,
   onDeleteList,
@@ -49,6 +54,7 @@ export function SidebarDrawer({
   onOpenSettings,
 }: SidebarDrawerProps) {
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [renamingList, setRenamingList] = useState<ShoppingList | null>(null);
   const [deletingList, setDeletingList] = useState<ShoppingList | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -159,14 +165,26 @@ export function SidebarDrawer({
                     My Lists
                   </h2>
 
-                  <WobblyButton
-                    tone="primary"
-                    onClick={() => setCreateOpen(true)}
-                    className="min-h-[34px] px-3 py-1 text-xs"
-                  >
-                    <AppIcon icon={Add01Icon} size={14} />
-                    <span>New</span>
-                  </WobblyButton>
+                  <div className="flex items-center gap-1.5">
+                    <WobblyButton
+                      tone="neutral"
+                      onClick={() => setImportOpen(true)}
+                      aria-label="Import JSON list"
+                      className="min-h-[34px] px-2.5 py-1 text-xs"
+                    >
+                      <AppIcon icon={Upload01Icon} size={14} />
+                      <span>Import</span>
+                    </WobblyButton>
+
+                    <WobblyButton
+                      tone="primary"
+                      onClick={() => setCreateOpen(true)}
+                      className="min-h-[34px] px-3 py-1 text-xs"
+                    >
+                      <AppIcon icon={Add01Icon} size={14} />
+                      <span>New</span>
+                    </WobblyButton>
+                  </div>
                 </div>
 
                 <div className="flex-1 space-y-1 overflow-y-auto pr-1">
@@ -307,6 +325,15 @@ export function SidebarDrawer({
         onClose={() => setCreateOpen(false)}
         onSubmit={async (name) => {
           await onCreateList(name);
+          onClose();
+        }}
+      />
+
+      <ImportListSheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImportLists={async (imported) => {
+          await onImportLists(imported);
           onClose();
         }}
       />
